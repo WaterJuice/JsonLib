@@ -1322,14 +1322,14 @@ WJTL_STATUS
     JL_ASSERT_SUCCESS( GenerateNestedJsonList( MAX_JSON_DEPTH, &jsonText ) );
     JL_ASSERT_SUCCESS( JlParseJson( jsonText, &objectTree, NULL ) );
     JL_ASSERT_SUCCESS( JlFreeObjectTree( &objectTree ) );
-    JlFree( jsonText );
+    WjTestLib_Free( jsonText );
     jsonText = NULL;
 
     // Check one greater than MAX_JSON_DEPTH levels - This should fail. Make sure there is no memory leak
     JL_ASSERT_SUCCESS( GenerateNestedJsonList( MAX_JSON_DEPTH+1, &jsonText ) );
     JL_ASSERT_STATUS( JlParseJson( jsonText, &objectTree, NULL ), JL_STATUS_JSON_NESTING_TOO_DEEP );
     JL_ASSERT_NULL( objectTree );
-    JlFree( jsonText );
+    WjTestLib_Free( jsonText );
     jsonText = NULL;
 
     // Now test dictionaries that are nested deeply
@@ -1338,14 +1338,14 @@ WJTL_STATUS
     JL_ASSERT_SUCCESS( GenerateNestedJsonDictionary( MAX_JSON_DEPTH, &jsonText ) );
     JL_ASSERT_SUCCESS( JlParseJson( jsonText, &objectTree, NULL ) );
     JL_ASSERT_SUCCESS( JlFreeObjectTree( &objectTree ) );
-    JlFree( jsonText );
+    WjTestLib_Free( jsonText );
     jsonText = NULL;
 
     // Check one greater than MAX_JSON_DEPTH levels - This should fail. Make sure there is no memory leak
     JL_ASSERT_SUCCESS( GenerateNestedJsonDictionary( MAX_JSON_DEPTH+1, &jsonText ) );
     JL_ASSERT_STATUS( JlParseJson( jsonText, &objectTree, NULL ), JL_STATUS_JSON_NESTING_TOO_DEEP );
     JL_ASSERT_NULL( objectTree );
-    JlFree( jsonText );
+    WjTestLib_Free( jsonText );
     jsonText = NULL;
 
     return TestReturn;
