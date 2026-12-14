@@ -80,6 +80,9 @@ emitted.
 
 This outputs strict JSON. Use `JlStructToJsonEx` to allow JSON5 output.
 
+JSON has no way to represent a floating point value of infinity or NaN. If the structure contains either,
+`JL_STATUS_INVALID_DATA` is returned. `JlStructToJsonEx` can output them as JSON5.
+
 Use `JlFreeJsonStringBuffer` to deallocate the JSON string when finished.
 
 ## JlStructToJsonEx
@@ -108,6 +111,9 @@ produces output that requires a JSON5 parser to read.
 | `JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES` | Use single quotes instead of double quotes for strings. |
 | `JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS` | Place a trailing comma in lists and dictionaries (if indenting is chosen). |
 | `JL_OUTPUT_FLAGS_J5_ALLOW_HEX` | Allow hex numbers to be written if they are marked as hex in the mapping. |
+
+If any of the `J5` flags is set, a floating point value of infinity or NaN is output as `Infinity`,
+`-Infinity`, or `NaN`. If none is set, `JL_STATUS_INVALID_DATA` is returned if the structure contains one.
 
 `JL_OUTPUT_FLAGS_JSON5` defines a standard set for JSON5 output. `JL_OUTPUT_FLAGS_NONE` defines no flags.
 

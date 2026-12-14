@@ -9,6 +9,10 @@
   them. These are ones with no digits in the exponent, where `1e` was read as `1`, and ones
   with extra leading zeros such as `007`. `JlSetObjectNumberString` also now fails if there
   is anything after the number in the string.
+- A number that is infinity or NaN now gives `JL_STATUS_INVALID_DATA` when outputting JSON,
+  which has no way to represent them. They were being output as `inf` and `nan`, which other
+  parsers would reject. If any of the JSON5 output flags are set then they are output as
+  `Infinity` and `NaN`.
 
 ## Fixed
 
@@ -40,6 +44,7 @@
   a sign (`-0x10`), and an exponent straight after the decimal point (`1.e5`) were all
   rejected. `NaN`, and the short form `inf`, were only accepted if they were the last thing
   in the JSON, so could not be used in a list or dictionary.
+- Infinity and NaN could be unmarshalled into a `double` but not a `float`.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

@@ -14,7 +14,9 @@
 #include "JlBuffer.h"
 #include "JlMemory.h"
 #include "JlUnicode.h"
+#include <float.h>
 #include <locale.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -31,7 +33,14 @@
     #define PRIu64 "llu"
     #define PRId64 "lld"
     #define PRIx64 "llx"
+    #define isnan _isnan
 #endif
+
+// All of the flags that cause the output to be json5
+#define ALL_J5_OUTPUT_FLAGS     (   JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS \
+                                  | JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES     \
+                                  | JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS   \
+                                  | JL_OUTPUT_FLAGS_J5_ALLOW_HEX )
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  TYPES
@@ -331,7 +340,23 @@ JL_STATUS
         // Now try getting as a double
         double numF64 = 0.0;
         jlStatus = JlGetObjectNumberF64( NumberObject, &numF64 );
-        if( JL_STATUS_SUCCESS == jlStatus )
+        if( JL_STATUS_SUCCESS != jlStatus )
+        {
+            // Failed to get number
+        }
+        else if( isnan( numF64 )  ||  numF64 > DBL_MAX  ||  numF64 < -DBL_MAX )
+        {
+            // Json has no way to represent these, but json5 does.
+            if( OutputFlags & ALL_J5_OUTPUT_FLAGS )
+            {
+                strcpy( numString, isnan( numF64 ) ? "NaN" : numF64 > 0 ? "Infinity" : "-Infinity" );
+            }
+            else
+            {
+                jlStatus = JL_STATUS_INVALID_DATA;
+            }
+        }
+        else
         {
             // Note: Output is printing using %.16g which gives the best compromise between precision and sensibly
             // printing out most numbers. While %.17g would give full precision it will cause simple numbers such
@@ -888,6 +913,8 @@ JL_STATUS
 //      JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES - Use single quotes instead of double quotes for strings.
 //      JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS - Place a trailing comma in lists and dictionaries.
 //      JL_OUTPUT_FLAGS_J5_ALLOW_HEX - Allow hex numbers to be written if they are marked as hex in data object.
+//  Infinity and NaN can only be output if at least one of the J5 flags is set, as json has no way to represent them.
+//  Without one of those this returns JL_STATUS_INVALID_DATA if there is a number with either of those values.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlOutputJsonEx

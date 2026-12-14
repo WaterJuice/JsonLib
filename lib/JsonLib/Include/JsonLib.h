@@ -156,6 +156,8 @@ JL_STATUS
 //      JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES - Use single quotes instead of double quotes for strings.
 //      JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS - Place a trailing comma in lists and dictionaries IF indenting is chosen.
 //      JL_OUTPUT_FLAGS_J5_ALLOW_HEX - Allow hex numbers to be written if they are marked as hex in data object
+//  Infinity and NaN can only be output if at least one of the J5 flags is set, as json has no way to represent them.
+//  Without one of those this returns JL_STATUS_INVALID_DATA if there is a number with either of those values.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlOutputJsonEx

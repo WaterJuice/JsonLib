@@ -324,8 +324,16 @@ JL_STATUS
             // FLT_MAX is the largest magnitude a float can hold. The valid range is symmetric, so
             // the lower bound is -FLT_MAX (not FLT_MIN, which is the smallest positive normal value
             // and would wrongly reject zero, negatives, and subnormals).
-            if( number <= FLT_MAX && number >= -FLT_MAX ) { *OutputF32 = (float) number;  }
-            else                                          { jlStatus = JL_STATUS_VALUE_OUT_OF_RANGE;  }
+            // A float can also hold infinity and NaN (which is the only value that is not equal to itself).
+            bool isInfinityOrNan = number > DBL_MAX || number < -DBL_MAX || number != number;
+            if( isInfinityOrNan || ( number <= FLT_MAX && number >= -FLT_MAX ) )
+            {
+                *OutputF32 = (float) number;
+            }
+            else
+            {
+                jlStatus = JL_STATUS_VALUE_OUT_OF_RANGE;
+            }
             break;
         }
         default:

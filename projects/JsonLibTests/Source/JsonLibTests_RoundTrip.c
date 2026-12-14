@@ -733,6 +733,79 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestInfinityAndNan
+//
+//  Regression: Infinity and NaN were output as inf and nan, which is not valid in json or json5. Json has no way to
+//  represent them so it must be an error, unless json5 is being output.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestInfinityAndNan
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct
+    {
+        double      f64;
+        float       f32;
+    } FloatStruct;
+
+    JlMarshallElement map[] = {
+        JlMarshallFloat( FloatStruct, f64, "f64" ),
+        JlMarshallFloat( FloatStruct, f32, "f32" ),
+    };
+
+    double const infinity = DBL_MAX * 2.0;
+    double const nan = infinity - infinity;
+
+    // Any of the J5 flags is enough for them to be allowed
+    JL_OUTPUT_FLAGS const json5Flags[] = {
+        JL_OUTPUT_FLAGS_JSON5,
+        JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS,
+        JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES,
+        JL_OUTPUT_FLAGS_J5_ALLOW_HEX };
+    for( size_t i=0; i<NumElements(json5Flags); i++ )
+    {
+        JL_ASSERT_SUCCESS( VerifyParseAndOutput( true, "[Infinity,-Infinity,NaN,1.5]", json5Flags[i], "[Infinity,-Infinity,NaN,1.5]" ) );
+    }
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( true, "[NaN]", JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS, "[NaN,]" ) );
+
+    // Structs, for both sizes of float
+    FloatStruct const structs[] = {
+        { infinity,     (float)-infinity },
+        { -infinity,    (float)nan },
+        { nan,          (float)infinity } };
+    char const* const json5[] = { "{f64:Infinity,f32:-Infinity}", "{f64:-Infinity,f32:NaN}", "{f64:NaN,f32:Infinity}" };
+    for( size_t i=0; i<NumElements(structs); i++ )
+    {
+        char* output = NULL;
+        JL_ASSERT_STATUS( JlStructToJson( &structs[i], map, NumElements(map), false, &output ), JL_STATUS_INVALID_DATA );
+        JL_ASSERT_NULL( output );
+        JL_ASSERT_STATUS( JlStructToJsonEx( &structs[i], map, NumElements(map), JL_OUTPUT_FLAGS_ASCII | JL_OUTPUT_FLAGS_INDENT, &output ), JL_STATUS_INVALID_DATA );
+        JL_ASSERT_NULL( output );
+        JL_ASSERT_SUCCESS( JlStructToJsonEx( &structs[i], map, NumElements(map), JL_OUTPUT_FLAGS_JSON5, &output ) );
+        if( NULL != output )
+        {
+            FloatStruct readBack = {0};
+            JL_ASSERT( 0 == strcmp( output, json5[i] ) );
+            JL_ASSERT_SUCCESS( JlJsonToStruct( output, map, NumElements(map), &readBack, NULL ) );
+            JL_ASSERT( readBack.f64 == structs[i].f64  ||  ( readBack.f64 != readBack.f64 && 2 == i ) );
+            JL_ASSERT( readBack.f32 == structs[i].f32  ||  ( readBack.f32 != readBack.f32 && 1 == i ) );
+            JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &output ) );
+        }
+    }
+
+    // One that is only too large for a float must still be an error, rather than becoming infinity
+    FloatStruct theStruct = {0};
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"f32\":1e39}", map, NumElements(map), &theStruct, NULL ), JL_STATUS_VALUE_OUT_OF_RANGE );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -755,4 +828,5 @@ void
     WjTestLib_AddTest( TestKeyEscaping, "KeyEscaping" );
     WjTestLib_AddTest( TestEmptyKey, "EmptyKey" );
     WjTestLib_AddTest( TestLocale, "Locale" );
+    WjTestLib_AddTest( TestInfinityAndNan, "InfinityAndNan" );
 }
