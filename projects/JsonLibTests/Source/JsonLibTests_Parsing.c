@@ -447,6 +447,112 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestNumberGrammar
+//
+//  Regression: numbers that are not valid were accepted, such as 1e and 007. Also forms that are only valid in
+//  json5 were rejected, or were accepted only if there was nothing else after them in the json.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestNumberGrammar
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    // Not valid in either
+    char const* const invalid[] = {
+        "1e", "1E", "1e+", "1e-", "1.5e", "1.5e+",                  // Exponent has no digits
+        "01", "00", "-01", "007", "007.5", "00e1", "0123456789",    // Leading zeros
+        "-", "--1", "1-", "1-1", "1+1", "1..2", "1.2.3", "-e5", "1e5.5", "1e5e5",
+        "Infinit", "Infinityx", "Infinity1", "nanx", "-in", "-x", "1x", "1 2" };
+
+    // Not valid in json, but is in json5
+    char const* const invalidJson1[] = {
+        "+1", ".5", "-.5", "5.", "1.e5", "0x10", "-0x10", "Infinity", "-Infinity", "NaN", "-NaN" };
+
+    // Not valid in json5 even though it looks like one of the things it adds
+    char const* const invalidJson5[] = {
+        "+", ".", "+.", ".e5", "+-1", "+01", "0x", "-0x", "0xg", "0x1g", "0x1.5", "0x12345678901234567", "+x" };
+
+    for( size_t i=0; i<sizeof(invalid)/sizeof(invalid[0]); i++ )
+    {
+        size_t errorAtPos = ( 0 == strcmp( invalid[i], "1 2" ) ) ? 1 : 0;
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( false, invalid[i], errorAtPos ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, invalid[i], errorAtPos ) );
+    }
+    for( size_t i=0; i<sizeof(invalidJson1)/sizeof(invalidJson1[0]); i++ )
+    {
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( false, invalidJson1[i], 0 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonNotString( true, invalidJson1[i] ) );
+    }
+    for( size_t i=0; i<sizeof(invalidJson5)/sizeof(invalidJson5[0]); i++ )
+    {
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, invalidJson5[i], 0 ) );
+    }
+
+    // Valid ones that are close to the above
+    for( int i=0; i<2; i++ )
+    {
+        bool isJson5 = ( 1 == i );
+        JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( isJson5, "0.5", 0.5 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( isJson5, "-0.05", -0.05 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( isJson5, "0e5", 0.0 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( isJson5, "1E05", 100000.0 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( isJson5, "100.001e-01", 10.0001 ) );
+    }
+
+    // Json5 forms
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( true, "1.e5", 100000.0 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( true, "-.5e1", -5.0 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectUnsigned( true, "+0x1F", 31 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectSigned( true, "-0x1F", -31 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectSigned( true, "-0x8000000000000000", INT64_MIN ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsNumberObjectFloat( true, "-0xffffffffffffffff", -18446744073709551615.0 ) );   // Rounded
+
+    // Infinity and NaN must work wherever they are and whatever comes after them
+    double const infinity = DBL_MAX * 2.0;
+    char const* const inf = "[Infinity,+Infinity,inf,+INF , Infinity/* Comment */,{a:Infinity}]";
+    char const* const ninf = "[-Infinity,-inf\n,-Inf\t,{a:-Infinity}]";
+    char const* const nan = "[NaN,nan,+NaN,-NaN\r\n,{a:nan},NaN// Comment\n]";
+    char const* const lists[] = { inf, ninf, nan };
+    for( int i=0; i<3; i++ )
+    {
+        JlDataObject* listObject = NULL;
+        JL_ASSERT_SUCCESS( JlParseJson( lists[i], &listObject, NULL ) );
+        JlListItem* enumerator = NULL;
+        JlDataObject* item = NULL;
+        while( NULL != listObject && JL_STATUS_SUCCESS == JlGetObjectListNextItem( listObject, &item, &enumerator ) )
+        {
+            double f64 = 0.0;
+            if( JL_DATA_TYPE_DICTIONARY == JlGetObjectType( item ) )
+            {
+                JL_ASSERT_SUCCESS( JlGetObjectFromDictionaryByKey( item, "a", &item ) );
+            }
+            JL_ASSERT_SUCCESS( JlGetObjectNumberF64( item, &f64 ) );
+            JL_ASSERT( 0 == i ? f64 == infinity : 1 == i ? f64 == -infinity : f64 != f64 );
+        }
+        JL_ASSERT_SUCCESS( JlFreeObjectTree( &listObject ) );
+    }
+    double f64 = 0.0;
+    JL_ASSERT_SUCCESS( ParseJsonAsFloat( true, "Infinity\n", &f64 ) );
+    JL_ASSERT( infinity == f64 );
+
+    // Setting a number directly from a string must use all of the string
+    JlDataObject* number = NULL;
+    char const* const badStrings[] = { "", "1.5abc", "1.5 ", "12abc", "1e", "0x12z", "0x", "0x1p3", "-0x12z", "inf1", "0x10000000000000000" };
+    JL_ASSERT_SUCCESS( JlCreateObject( JL_DATA_TYPE_NUMBER, &number ) );
+    for( size_t i=0; i<sizeof(badStrings)/sizeof(badStrings[0]); i++ )
+    {
+        JL_ASSERT_STATUS( JlSetObjectNumberString( number, badStrings[i] ), JL_STATUS_INVALID_DATA );
+    }
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &number ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  VerifyJsonParsesAsBool
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
@@ -1527,4 +1633,5 @@ void
     WjTestLib_AddTest( TestRepeatedKeys, "Repeated keys" );
     WjTestLib_AddTest( TestTrailingData, "Trailing data" );
     WjTestLib_AddTest( TestMisspeltNull, "Misspelt null" );
+    WjTestLib_AddTest( TestNumberGrammar, "Number grammar" );
 }

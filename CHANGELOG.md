@@ -5,6 +5,10 @@
 - Anything other than white space (or comments in JSON5) after the end of the JSON is now an
   error. Text such as `{"a":1} xyz` or `[1],` used to be accepted with the end of it ignored,
   even in strict mode.
+- Numbers that are not valid are now rejected rather than being read as something close to
+  them. These are ones with no digits in the exponent, where `1e` was read as `1`, and ones
+  with extra leading zeros such as `007`. `JlSetObjectNumberString` also now fails if there
+  is anything after the number in the string.
 
 ## Fixed
 
@@ -32,6 +36,10 @@
 - Numbers were read and written with the decimal point of the current locale. In an
   application that set one where it is a comma, such as German, `1.5` was read as `1`, and
   was written as `1,5` which is not valid JSON.
+- Parsing JSON5 now accepts every form of number that it allows. `Infinity`, hex numbers with
+  a sign (`-0x10`), and an exponent straight after the decimal point (`1.e5`) were all
+  rejected. `NaN`, and the short form `inf`, were only accepted if they were the last thing
+  in the JSON, so could not be used in a list or dictionary.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

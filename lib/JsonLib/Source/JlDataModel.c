@@ -16,6 +16,7 @@
 #include "JsonLib.h"
 #include "JlLinkedLists.h"
 #include "JlMemory.h"
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -111,14 +112,6 @@ struct JlDataObject
         JlDictionary    Dictionary;
     };
 };
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//  MACROS
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-#ifdef _MSC_VER
-    #define strcasecmp stricmp
-#endif
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PRIVATE FUNCTIONS
@@ -234,7 +227,7 @@ JlDataObject*
 //
 //  Converts a string to a double. Numbers in json always have '.' as the decimal point, but strtod uses the one
 //  from the current locale. If that is something else then it is swapped in first.
-//  Returns JL_STATUS_INVALID_DATA if the string is not a number.
+//  Returns JL_STATUS_INVALID_DATA if the string is not a number, or has anything else after it.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
@@ -281,7 +274,7 @@ JL_STATUS
     {
         char* endPtr = NULL;
         *pNumber = strtod( string, &endPtr );
-        if( endPtr == string )
+        if( endPtr == string  ||  0 != *endPtr )
         {
             jlStatus = JL_STATUS_INVALID_DATA;
         }
@@ -291,6 +284,140 @@ JL_STATUS
     {
         JlFree( localeString );
         localeString = NULL;
+    }
+
+    return jlStatus;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  MatchesWord
+//
+//  Returns true if String is the same as LowerCaseWord, ignoring the case of String. This is used rather than
+//  strcasecmp as that depends on the current locale, and in Turkish the letter i does not match I.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+bool
+    MatchesWord
+    (
+        char const*     String,
+        char const*     LowerCaseWord
+    )
+{
+    size_t i = 0;
+
+    while( 0 != LowerCaseWord[i]  &&  LowerCaseWord[i] == ( String[i] | 0x20 ) )
+    {
+        i += 1;
+    }
+
+    return 0 == LowerCaseWord[i]  &&  0 == String[i];
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  SetNumberFromHexString
+//
+//  Sets the value of a number object from a string that starts with 0x. If IsNegative is true then the number is
+//  negative (the sign is not in HexString). Only numbers that are not negative are stored as being hex.
+//  Returns JL_STATUS_INVALID_DATA if it has anything that is not a hex digit, or it will not fit in 64 bits.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JL_STATUS
+    SetNumberFromHexString
+    (
+        JlDataObject*   NumberObject,
+        char const*     HexString,
+        bool            IsNegative
+    )
+{
+    JL_STATUS jlStatus;
+    char* endPtr = NULL;
+
+    errno = 0;
+    uint64_t u64 = strtoull( HexString, &endPtr, 16 );
+
+    if( 0 != *endPtr  ||  0 != errno )
+    {
+        jlStatus = JL_STATUS_INVALID_DATA;
+    }
+    else if( !IsNegative )
+    {
+        jlStatus = JlSetObjectNumberHex( NumberObject, u64 );
+    }
+    else if( u64 <= (uint64_t)INT64_MAX )
+    {
+        jlStatus = JlSetObjectNumberS64( NumberObject, -(int64_t)u64 );
+    }
+    else if( u64 == (uint64_t)INT64_MAX + 1 )
+    {
+        jlStatus = JlSetObjectNumberS64( NumberObject, INT64_MIN );
+    }
+    else
+    {
+        // Too large for a signed integer, so it has to be a float. This is the same as for a decimal number.
+        jlStatus = JlSetObjectNumberF64( NumberObject, -(double)u64 );
+    }
+
+    return jlStatus;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  SetNumberFromDecimalString
+//
+//  Sets the value of a number object from a string that is a decimal number. It is stored as an integer if it can
+//  be, otherwise as a float. Returns JL_STATUS_INVALID_DATA if it is not a number.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JL_STATUS
+    SetNumberFromDecimalString
+    (
+        JlDataObject*   NumberObject,
+        char const*     DecimalString
+    )
+{
+    JL_STATUS jlStatus = JL_STATUS_INVALID_DATA;
+    char newString [32] = "";
+    uint64_t u64 = 0;
+    int64_t s64 = 0;
+
+    // Try to convert the number as u64 first
+    if( 1 == sscanf( DecimalString, "%"PRIu64"", &u64 ) )
+    {
+        sprintf( newString, "%"PRIu64"", u64 );
+        if( strcmp( DecimalString, newString ) == 0 )
+        {
+            jlStatus = JlSetObjectNumberU64( NumberObject, u64 );
+        }
+    }
+
+    // Try to convert the number as a signed 64 bit number
+    if(     JL_STATUS_SUCCESS != jlStatus
+        &&  1 == sscanf( DecimalString, "%"PRId64"", &s64 ) )
+    {
+        sprintf( newString, "%"PRId64"", s64 );
+        if( strcmp( DecimalString, newString ) == 0 )
+        {
+            jlStatus = JlSetObjectNumberS64( NumberObject, s64 );
+        }
+    }
+
+    // Try to convert the number as a float
+    if( JL_STATUS_SUCCESS != jlStatus )
+    {
+        double f64 = 0.0;
+        jlStatus = ConvertStringToDouble( DecimalString, &f64 );
+        if( JL_STATUS_SUCCESS == jlStatus )
+        {
+            // Note that 0.0 is a valid number (e.g. "0.0", "-0.0", "0e5") and must not be rejected. However if
+            // the number is too large for a double then this is infinity, which is not what was asked for.
+            if( !isnan( f64 )  &&  f64 <= DBL_MAX  &&  f64 >= -DBL_MAX )
+            {
+                jlStatus = JlSetObjectNumberF64( NumberObject, f64 );
+            }
+            else
+            {
+                jlStatus = JL_STATUS_INVALID_DATA;
+            }
+        }
     }
 
     return jlStatus;
@@ -573,7 +700,8 @@ JL_STATUS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  JlSetObjectNumberString
 //
-//  Sets the value of a number object from a string
+//  Sets the value of a number object from a string. The whole string must be a number that is valid in json5
+//  (decimal, hex, Infinity, or NaN).
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlSetObjectNumberString
@@ -583,109 +711,36 @@ JL_STATUS
     )
 {
     JL_STATUS jlStatus;
-    int converted;
-    char newString [32] = "";
 
     if(     NULL != NumberObject
         &&  NULL != NumberString )
     {
-        jlStatus = JL_STATUS_INVALID_DATA;
+        // Look at what is after the sign to see which type of number it is.
+        bool isNegative = '-' == NumberString[0];
+        char const* unsignedString = NumberString + ( isNegative || '+' == NumberString[0] ? 1 : 0 );
 
-        if( JL_STATUS_SUCCESS != jlStatus )
+        if( '0' == unsignedString[0] && ( 'x' == unsignedString[1] || 'X' == unsignedString[1] ) )
         {
-            // Try to convert the number as u64 first
-            uint64_t u64 = 0;
-            if( '0' == NumberString[0] && ( 'x' == NumberString[1] || 'X' == NumberString[1] ) )
-            {
-                // Hex
-                converted = sscanf( NumberString, "%"PRIx64"", &u64 );
-                if( 1 == converted )
-                {
-                    // Note: We don't check the exact string match in hex mode because the source
-                    // string may be padded eg: 0x0001
-                    jlStatus = JlSetObjectNumberHex( NumberObject, u64 );
-                }
-            }
-            else
-            {
-                // Decimal
-                converted = sscanf( NumberString, "%"PRIu64"", &u64 );
-                if( 1 == converted )
-                {
-                    sprintf( newString, "%"PRIu64"", u64 );
-                    if( strcmp( NumberString, newString ) == 0 )
-                    {
-                        jlStatus = JlSetObjectNumberU64( NumberObject, u64 );
-                    }
-                }
-            }
+            jlStatus = SetNumberFromHexString( NumberObject, unsignedString, isNegative );
         }
-
-        if( JL_STATUS_SUCCESS != jlStatus )
+        else if( MatchesWord( unsignedString, "infinity" ) || MatchesWord( unsignedString, "inf" ) )
         {
-            // Try to convert the number as a signed 64 bit number
-            int64_t s64 = 0;
-            converted = sscanf( NumberString, "%"PRId64"", &s64 );
-            if( 1 == converted )
-            {
-                sprintf( newString, "%"PRId64"", s64 );
-                if( strcmp( NumberString, newString ) == 0 )
-                {
-                    jlStatus = JlSetObjectNumberS64( NumberObject, s64 );
-                }
-            }
-
+            double a_inf = DBL_MAX * 2.0;
+            jlStatus = JlSetObjectNumberF64( NumberObject, isNegative ? -a_inf : a_inf );
         }
-
-        if( JL_STATUS_SUCCESS != jlStatus )
+        else if( MatchesWord( unsignedString, "nan" ) )
         {
-            // Try to convert the number as a float
-            double f64 = 0.0;
-            jlStatus = ConvertStringToDouble( NumberString, &f64 );
-            if( JL_STATUS_SUCCESS == jlStatus )
+            union
             {
-                double a_inf = DBL_MAX * 2.0;
-                double a_ninf = DBL_MAX * -2.0;
+                uint64_t    bits;
+                double      f64;
+            } a_nan = { 0x7fffffffffffffffULL };      // Set all bits except sign to make a NaN
 
-                // A parsed value of 0.0 is a valid number (e.g. "0.0", "-0.0", "0e5") and must not be
-                // rejected. inf/nan are routed to the dedicated handling below so they get the
-                // library's canonical representation.
-                if(     !isnan( f64 )
-                    &&  a_inf != f64
-                    &&  a_ninf != f64 )
-                {
-                    jlStatus = JlSetObjectNumberF64( NumberObject, f64 );
-                }
-                else
-                {
-                    jlStatus = JL_STATUS_INVALID_DATA;
-                }
-            }
+            jlStatus = JlSetObjectNumberF64( NumberObject, a_nan.f64 );
         }
-
-        if( JL_STATUS_SUCCESS != jlStatus )
+        else
         {
-            // Try to convert as inf, +inf, -inf, or nan
-            if( strcasecmp( NumberString, "inf" ) == 0 || strcasecmp( NumberString, "+inf" ) == 0 )
-            {
-                double a_inf = DBL_MAX * 2.0;
-                jlStatus = JlSetObjectNumberF64( NumberObject, a_inf );
-            }
-            else if( strcasecmp( NumberString, "-inf" ) == 0 )
-            {
-                double a_ninf = DBL_MAX * -2.0;
-                jlStatus = JlSetObjectNumberF64( NumberObject, a_ninf );
-            }
-            else if( strcasecmp( NumberString, "nan" ) == 0 )
-            {
-                union
-                {
-                    uint64_t    bits;
-                    double      f64;
-                } a_nan = { 0x7fffffffffffffffULL };      // Set all bits except sign to make a NaN
-
-                jlStatus = JlSetObjectNumberF64( NumberObject, a_nan.f64 );
-            }
+            jlStatus = SetNumberFromDecimalString( NumberObject, NumberString );
         }
     }
     else

@@ -57,14 +57,6 @@ typedef struct
 } ParseParameters;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//  MACROS
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-#ifdef _MSC_VER
-    #define strncasecmp strnicmp
-#endif
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PRIVATE FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -179,7 +171,7 @@ JL_STATUS
                         ( ( 'i' == currentChar || 'I' == currentChar ) && ( 'n' == nextChar || 'N' == nextChar ) )
                      || ( ( 'n' == currentChar || 'N' == currentChar ) && ( 'a' == nextChar || 'A' == nextChar ) ) ) )
         {
-            // Allow for "inf" or "nan" for json5
+            // Allow for "Infinity" or "NaN" for json5
             newType = JL_DATA_TYPE_NUMBER;
         }
         else if( 0 == strncmp( &JsonString[i], "null", 4 ) )
@@ -749,238 +741,192 @@ JL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  CountDigits
+//
+//  Returns the number of digits at the start of String. If IsHex is true then this counts hex digits
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+size_t
+    CountDigits
+    (
+        char const*         String,
+        bool                IsHex
+    )
+{
+    size_t count = 0;
+
+    while(     ( String[count] >= '0' && String[count] <= '9' )
+            || ( IsHex && String[count] >= 'a' && String[count] <= 'f' )
+            || ( IsHex && String[count] >= 'A' && String[count] <= 'F' ) )
+    {
+        count += 1;
+    }
+
+    return count;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  CountLetters
+//
+//  Returns the number of letters at the start of String.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+size_t
+    CountLetters
+    (
+        char const*         String
+    )
+{
+    size_t count = 0;
+
+    while(     ( String[count] >= 'a' && String[count] <= 'z' )
+            || ( String[count] >= 'A' && String[count] <= 'Z' ) )
+    {
+        count += 1;
+    }
+
+    return count;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  CanFollowNumber
+//
+//  Returns true if String starts with something that is allowed to be directly after a number.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+bool
+    CanFollowNumber
+    (
+        char const*         String,
+        bool                IsJson5
+    )
+{
+    return     0 == String[0]
+            || ' ' == String[0]
+            || '\r' == String[0]
+            || '\n' == String[0]
+            || '\t' == String[0]
+            || ',' == String[0]
+            || '}' == String[0]
+            || ']' == String[0]
+            || ( IsJson5 && '\v' == String[0] )
+            || ( IsJson5 && '\f' == String[0] )
+            || ( IsJson5 && '/' == String[0] )                                                    // Comment
+            || ( IsJson5 && '\xc2' == String[0] && '\xa0' == String[1] )                          // Non-breaking space
+            || ( IsJson5 && '\xe2' == String[0] && '\x80' == String[1] && '\xa8' == String[2] )   // Line separator
+            || ( IsJson5 && '\xe2' == String[0] && '\x80' == String[1] && '\xa9' == String[2] )   // Paragraph separator
+            || ( IsJson5 && '\xef' == String[0] && '\xbb' == String[1] && '\xbf' == String[2] );  // Byte order mark
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  ParseOutNumberString
 //
-//  Parses the String as a number type in json. This will return a string containing just the number.
-//  *pAmountProcessed will be set with the amount of the string consumed by the parse function (including end quote).
+//  Finds the number at the start of String, which must be zero terminated. Returns JL_STATUS_INVALID_DATA if it is
+//  not a valid number. If it is then *pProcessedString is set to a new string containing only the number, and
+//  *pAmountProcessed to the number of characters it took up in String. The number will not have a leading '+' as
+//  that is removed.
+//
+//  A number in json is:
+//       [-] digits [. digits] [e [+ or -] digits]
+//  The digits at the start can not have any extra leading zeros.
+//  Json5 also allows:
+//       A leading '+'
+//       The digits to be missing from one side of the decimal point, but not both.
+//       Hex numbers, which are 0x followed by up to 16 hex digits (the most that fits in 64 bits)
+//       Infinity or NaN. This accepts any word here, as JlSetObjectNumberString checks if it is one that it knows.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
     ParseOutNumberString
     (
         char const*         String,
-        size_t              StringLength,
-        bool                AllowJson5,
+        bool                IsJson5,
         size_t*             pAmountProcessed,
         char**              pProcessedString
     )
 {
     JL_STATUS jlStatus;
-    size_t strLength = 0;
-    size_t strEndPos = 0;
-    size_t numSkippedChars = 0;
-    char* processedString = NULL;
-    bool hexMode = false;
-    bool isSpecial = false;
+    size_t index = 0;
+    bool isValid;
 
-    jlStatus = JL_STATUS_SUCCESS;
-
-    if( AllowJson5 )
+    if( '-' == String[0]  ||  ( IsJson5 && '+' == String[0] ) )
     {
-        // Check if inf or nan
-        if( StringLength >= 4 )
-        {
-            if(     strncasecmp( String, "+inf", 4 ) == 0
-                ||  strncasecmp( String, "-inf", 4 ) == 0 )
-            {
-                strLength = 4;
-                isSpecial = true;
-            }
-        }
-        else if( StringLength >= 3 )
-        {
-            if(     strncasecmp( String, "inf", 3 ) == 0
-                ||  strncasecmp( String, "nan", 3 ) == 0 )
-            {
-                strLength = 3;
-                isSpecial = true;
-            }
-        }
+        index += 1;
     }
 
-    // Find end of number
-    if( !isSpecial )
+    if( IsJson5 && '0' == String[index] && ( 'x' == String[index+1] || 'X' == String[index+1] ) )
     {
-        jlStatus = JL_STATUS_SUCCESS;
-        for( size_t i=0; i<StringLength; i++ )
+        // Hex number
+        size_t numDigits = CountDigits( String + index + 2, true );
+        isValid = numDigits > 0 && numDigits <= 16;
+        index += 2 + numDigits;
+    }
+    else if( IsJson5 && CountLetters( String + index ) > 0 )
+    {
+        // Infinity or NaN
+        isValid = true;
+        index += CountLetters( String + index );
+    }
+    else
+    {
+        // Decimal number
+        size_t numDigitsBeforePoint = CountDigits( String + index, false );
+        size_t numDigitsAfterPoint = 0;
+        bool hasPoint = false;
+
+        isValid = !( '0' == String[index] && numDigitsBeforePoint > 1 );    // Extra leading zeros
+        index += numDigitsBeforePoint;
+
+        if( '.' == String[index] )
         {
-            if(     ( String[i] >= '0' && String[i] <= '9' )
-                ||  '-' == String[i]
-                ||  '.' == String[i]
-                ||  'E' == String[i]
-                ||  'e' == String[i]
-                ||  '+' == String[i] )
+            hasPoint = true;
+            numDigitsAfterPoint = CountDigits( String + index + 1, false );
+            index += 1 + numDigitsAfterPoint;
+        }
+
+        if( IsJson5 )
+        {
+            isValid = isValid && ( numDigitsBeforePoint > 0 || numDigitsAfterPoint > 0 );
+        }
+        else
+        {
+            isValid = isValid && numDigitsBeforePoint > 0 && ( !hasPoint || numDigitsAfterPoint > 0 );
+        }
+
+        if( 'e' == String[index] || 'E' == String[index] )
+        {
+            index += 1;
+            if( '-' == String[index] || '+' == String[index] )
             {
-                strEndPos = i;
+                index += 1;
             }
-            else if(    ' ' == String[i]
-                     || '\r' == String[i]
-                     || '\n' == String[i]
-                     || '\t' == String[i]
-                     || ( '\v' == String[i] && AllowJson5 )
-                     || ( '\f' == String[i] && AllowJson5 )
-                     || ',' == String[i]
-                     || '}' == String[i]
-                     || ']' == String[i]
-                     || ( AllowJson5 && '\xc2' == String[i] && '\xa0' == String[i+1] )
-                     || ( AllowJson5 && '\xe2' == String[i] && '\x80' == String[i+1] && '\xa8' == String[i+2] )
-                     || ( AllowJson5 && '\xe2' == String[i] && '\x80' == String[i+1] && '\xa9' == String[i+2] )
-                     || ( AllowJson5 && '\xef' == String[i] && '\xbb' == String[i+1] && '\xbf' == String[i+2] ) )
-            {
-                // Valid character that can follow a number element.
-                break;
-            }
-            else if(    AllowJson5
-                     && '/' == String[i] )
-            {
-                // Start of comment
-                break;
-            }
-            else if(    AllowJson5
-                     && 1 == i
-                     && '0' == String[0]
-                     && ( 'x' == String[1] || 'X' == String[1] ) )
-            {
-                hexMode = true;
-                strEndPos = i;
-            }
-            else if(    hexMode
-                     && (   ( String[i] >= 'a' && String[i] <= 'f' )
-                         || ( String[i] >= 'A' && String[i] <= 'F' ) ) )
-            {
-                strEndPos = i;
-            }
-            else
-            {
-                // Invalid character
-                jlStatus = JL_STATUS_INVALID_DATA;
-                break;
-            }
+
+            size_t numExponentDigits = CountDigits( String + index, false );
+            isValid = isValid && numExponentDigits > 0;
+            index += numExponentDigits;
         }
     }
 
-    if( hexMode && 1 == strEndPos )
+    if( isValid && CanFollowNumber( String + index, IsJson5 ) )
     {
-        // Its an invalid string to only be 0x with nothing following.
-        jlStatus = JL_STATUS_INVALID_DATA;
-    }
-    else if( hexMode && strEndPos > 17 )
-    {
-        // Its too long for a 64 bit hex number which is the largest that can be handled.
-        jlStatus = JL_STATUS_INVALID_DATA;
-    }
-
-    if( JL_STATUS_SUCCESS == jlStatus && !AllowJson5 )
-    {
-        // Don't allow trailing decimal point (unless Json5)
-        if( '.' == String[strEndPos] )
-        {
-            jlStatus = JL_STATUS_INVALID_DATA;
-        }
-    }
-
-    if( JL_STATUS_SUCCESS == jlStatus && !isSpecial )
-    {
-        // Now verify that it is a valid number
-        bool minusAllowed = true;
-        bool plusAllowed = AllowJson5 ? true : false;      // Json5 allows a leading point
-        bool eAllowed = false;
-        bool pointAllowed = AllowJson5 ? true : false;      // Json5 allows a leading point
-
-        bool hadPoint = false;
-        bool hadE = false;
-
-        strLength = strEndPos + 1;
-        jlStatus = JL_STATUS_SUCCESS;
-
-        for( size_t i=0; i<strLength; i++ )
-        {
-            if( hexMode )
-            {
-                if(     i < 2
-                    ||  ( String[i] >= '0' && String[i] <= '9' )
-                    ||  ( String[i] >= 'a' && String[i] <= 'f' )
-                    ||  ( String[i] >= 'A' && String[i] <= 'F' ) )
-                {
-                    strEndPos = i;
-                }
-                else
-                {
-                    jlStatus = JL_STATUS_INVALID_DATA;
-                    break;
-                }
-            }
-            else if(    ( String[i] >= '0' && String[i] <= '9' )
-                    ||  ( '-' == String[i] && minusAllowed )
-                    ||  ( '.' == String[i] && pointAllowed )
-                    ||  ( 'E' == String[i] && eAllowed )
-                    ||  ( 'e' == String[i] && eAllowed )
-                    ||  ( '+' == String[i] && plusAllowed ) )
-            {
-                strEndPos = i;
-
-                if( !hadPoint && !hadE )
-                {
-                    pointAllowed = true;
-                }
-                if( !hadE )
-                {
-                    eAllowed = true;
-                }
-
-                if( 'e' == String[i] || 'E' == String[i] )
-                {
-                    minusAllowed = true;
-                    plusAllowed = true;
-                    pointAllowed = false;
-                    eAllowed = false;
-                    hadE = true;
-                }
-                else if( '.' == String[i] )
-                {
-                    hadPoint = true;
-                    pointAllowed = false;
-                    eAllowed = false;       // can't have E straight after decimal point
-                }
-                else
-                {
-                    minusAllowed = false;
-                    plusAllowed = false;
-                }
-            }
-            else
-            {
-                jlStatus = JL_STATUS_INVALID_DATA;
-                break;
-            }
-        }
-    }
-
-    if( JL_STATUS_SUCCESS == jlStatus )
-    {
-        char const* stringPtr = String;
-
-        if( AllowJson5 && '+' == stringPtr[0] )
-        {
-            // Skip leading '+' allowed by Json5
-            stringPtr += 1;
-            strLength -= 1;
-            numSkippedChars += 1;
-        }
-
         // Copy out number string into newly allocated string buffer
-        processedString = JlAlloc( strLength + 1 );
+        size_t numSkippedChars = '+' == String[0] ? 1 : 0;
+        char* processedString = JlAlloc( index - numSkippedChars + 1 );
         if( NULL != processedString )
         {
-            memcpy( processedString, stringPtr, strLength );
+            memcpy( processedString, String + numSkippedChars, index - numSkippedChars );
             *pProcessedString = processedString;
-            *pAmountProcessed = strLength + numSkippedChars;
+            *pAmountProcessed = index;
             jlStatus = JL_STATUS_SUCCESS;
         }
         else
         {
             jlStatus = JL_STATUS_OUT_OF_MEMORY;
         }
+    }
+    else
+    {
+        jlStatus = JL_STATUS_INVALID_DATA;
     }
 
     return jlStatus;
@@ -1001,10 +947,9 @@ JL_STATUS
     JL_STATUS jlStatus;
     char* processedString = NULL;
     char const* stringStart = Params->JsonString + Params->StringIndex;
-    size_t maxStringLen = Params->JsonStringLength - Params->StringIndex;
     size_t actualStringLen = 0;
 
-    jlStatus = ParseOutNumberString( stringStart, maxStringLen, Params->IsJson5, &actualStringLen, &processedString );
+    jlStatus = ParseOutNumberString( stringStart, Params->IsJson5, &actualStringLen, &processedString );
     if( JL_STATUS_SUCCESS == jlStatus )
     {
         Params->StringIndex += actualStringLen;
