@@ -14,6 +14,10 @@
 - Strings and keys containing non ASCII characters that were not escaped were rejected as
   invalid on platforms where `char` is signed (including x86 and Apple). This meant the
   library could not read back its own default output.
+- Dictionary keys were output without being escaped. A key with a quote, backslash, or
+  control character in it gave invalid JSON, and one crafted to do so could add extra items
+  to the dictionary. Keys are now escaped in the same way as strings, including for
+  `JL_OUTPUT_FLAGS_ASCII`.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

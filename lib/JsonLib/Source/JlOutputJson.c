@@ -653,18 +653,32 @@ JL_STATUS
         quoteCharStr = "\'";
     }
 
-    if( !noQuotes )
+    if( noQuotes )
     {
+        // Nothing in a bare keyword needs escaping
+        jlStatus = JlBufferAdd( JsonBuffer, KeyName, strlen(KeyName) );
+    }
+    else
+    {
+        // Escape the key in the same way as a string
+        bool escapeSingleQuote = (OutputFlags & JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES) ? true : false;
+        bool escapeNonAscii = (OutputFlags & JL_OUTPUT_FLAGS_ASCII) ? true : false;
+
         jlStatus = JlBufferAdd( JsonBuffer, quoteCharStr, 1 );
+        if( JL_STATUS_SUCCESS == jlStatus )
+        {
+            jlStatus = OutputUtf8String( KeyName, escapeNonAscii, escapeSingleQuote, JsonBuffer );
+        }
+        if( JL_STATUS_SUCCESS == jlStatus )
+        {
+            jlStatus = JlBufferAdd( JsonBuffer, quoteCharStr, 1 );
+        }
     }
 
-    jlStatus = JlBufferAdd( JsonBuffer, KeyName, strlen(KeyName) );
-
-    if( !noQuotes )
+    if( JL_STATUS_SUCCESS == jlStatus )
     {
-        jlStatus = JlBufferAdd( JsonBuffer, quoteCharStr, 1 );
+        jlStatus = JlBufferAdd( JsonBuffer, ": ", OutputFlags & JL_OUTPUT_FLAGS_INDENT ? 2 : 1 );
     }
-    jlStatus = JlBufferAdd( JsonBuffer, ": ", OutputFlags & JL_OUTPUT_FLAGS_INDENT ? 2 : 1 );
 
     return jlStatus;
 }

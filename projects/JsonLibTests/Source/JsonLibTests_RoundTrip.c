@@ -591,6 +591,44 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestKeyEscaping
+//
+//  Regression: the key names in dictionaries were output without being escaped, so a key with a quote in it gave
+//  invalid json, or added extra items to the dictionary.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestKeyEscaping
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    // Keys containing characters that must be escaped. The second one used to be output as three separate items.
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"a\\\"b\":1}", JL_OUTPUT_FLAGS_NONE, "{\"a\\\"b\":1}" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"x\\\":1,\\\"admin\\\":true,\\\"y\":1}", JL_OUTPUT_FLAGS_NONE, "{\"x\\\":1,\\\"admin\\\":true,\\\"y\":1}" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"a\\nb\\\\c\\u0001\":1}", JL_OUTPUT_FLAGS_NONE, "{\"a\\nb\\\\c\\u0001\":1}" ) );
+
+    // Keys follow the same flags as strings
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"caf\xC3\xA9\":1}", JL_OUTPUT_FLAGS_ASCII, "{\"caf\\u00e9\":1}" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"it's\":1}", JL_OUTPUT_FLAGS_NONE, "{\"it's\":1}" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"it's\":1}", JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES, "{'it\\'s':1}" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"bare\":1,\"not bare\":2}", JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS, "{bare:1,\"not bare\":2}" ) );
+
+    // A key that is not valid UTF-8 must be an error, the same as it is for a string
+    JlDataObject* object = NULL;
+    char* output = NULL;
+    JL_ASSERT_SUCCESS( JlCreateObject( JL_DATA_TYPE_DICTIONARY, &object ) );
+    JL_ASSERT_SUCCESS( JlAddNumberU64ToDictionaryObject( object, "\xF0\x9F\x98Truncated", 1 ) );
+    JL_ASSERT_STATUS( JlOutputJson( object, false, &output ), JL_STATUS_INVALID_DATA );
+    JL_ASSERT_NULL( output );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -610,4 +648,5 @@ void
     WjTestLib_AddTest( TestParseJson5AndOutput, "Parse/Output (Json5)" );
     WjTestLib_AddTest( TestMarshallUnmarshall, "Marshall/Unmarshall" );
     WjTestLib_AddTest( TestRawUtf8, "RawUtf8" );
+    WjTestLib_AddTest( TestKeyEscaping, "KeyEscaping" );
 }
