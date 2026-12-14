@@ -1094,6 +1094,10 @@ JL_STATUS
         {
             // Root object must be a dictionary
             jlStatus = JL_STATUS_WRONG_TYPE;
+            if( NULL != pErrorAtPos )
+            {
+                *pErrorAtPos = JlGetObjectTag( DictionaryObject );
+            }
         }
     }
     else

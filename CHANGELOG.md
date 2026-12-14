@@ -74,6 +74,8 @@
 - Marshalling a fixed size array read past the end of it if its count field was larger than
   the array. This now returns `JL_STATUS_TOO_MANY_ITEMS`, the same as when unmarshalling more
   items than will fit.
+- The error position was always 0 when unmarshalling JSON that does not have a dictionary as
+  its root.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

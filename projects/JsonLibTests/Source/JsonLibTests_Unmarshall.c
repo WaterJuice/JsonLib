@@ -2138,6 +2138,36 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestUnmarshallWrongRoot
+//
+//  Regression: the error position was not set if the root of the json was not a dictionary.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestUnmarshallWrongRoot
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct { uint32_t Num; } NumStruct;
+    JlMarshallElement map[] = { JlMarshallUnsigned( NumStruct, Num, "num" ) };
+
+    char const* const badRoots[] = { "    [1,2]", "    \"string\"", "    123", "    true", "    null" };
+    for( size_t i=0; i<NumElements(badRoots); i++ )
+    {
+        NumStruct theStruct = {0};
+        size_t errorAtPos = 0;
+        JL_ASSERT_STATUS( JlJsonToStruct( badRoots[i], map, NumElements(map), &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+        JL_ASSERT( 4 == errorAtPos );
+        JL_ASSERT_STATUS( JlJsonToStruct( badRoots[i], map, NumElements(map), &theStruct, NULL ), JL_STATUS_WRONG_TYPE );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -2173,4 +2203,5 @@ void
     WjTestLib_AddTest( TestUnmarshallSingleValueForArray, "SingleValueForArray" );
     WjTestLib_AddTest( TestUnmarshallSignedIntoUnsigned, "SignedIntoUnsigned" );
     WjTestLib_AddTest( TestUnmarshallFailures, "Failures" );
+    WjTestLib_AddTest( TestUnmarshallWrongRoot, "WrongRoot" );
 }
