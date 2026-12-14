@@ -744,6 +744,66 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestMarshallFailures
+//
+//  Regression: when marshalling failed part way through a list, or a struct within one, the objects that had
+//  already been created were not freed. The memory leaks are detected by WjTestLib.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestMarshallFailures
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    // Marshalling will fail if the string in Code is not terminated
+    typedef struct
+    {
+        char*       Name;
+        char        Code [3];
+    } InnerStruct;
+
+    typedef struct
+    {
+        InnerStruct Inner;
+        InnerStruct InnerArray [2];
+        size_t      InnerArrayCount;
+    } OuterStruct;
+
+    JlMarshallElement marshalInnerStruct[] = {
+        JlMarshallString( InnerStruct, Name, "name" ),
+        JlMarshallStringFixed( InnerStruct, Code, "code" ),
+    };
+    JlMarshallElement marshalOuterStruct[] = {
+        JlMarshallStruct( OuterStruct, Inner, "inner", marshalInnerStruct, NumElements(marshalInnerStruct) ),
+        JlMarshallStructFixedArray( OuterStruct, InnerArray, InnerArrayCount, "array", InnerStruct, marshalInnerStruct, NumElements(marshalInnerStruct) ),
+    };
+
+    OuterStruct const goodStruct = { { "a", "ok" }, { { "b", "ok" }, { "c", "ok" } }, 2 };
+    JL_ASSERT_SUCCESS( MakeJsonAndVerify( &goodStruct, marshalOuterStruct, NumElements(marshalOuterStruct),
+        "{\"inner\":{\"name\":\"a\",\"code\":\"ok\"},\"array\":[{\"name\":\"b\",\"code\":\"ok\"},{\"name\":\"c\",\"code\":\"ok\"}]}" ) );
+
+    // Try with it in each place. 0 is the struct, and then each of the elements in the array
+    for( int i=0; i<3; i++ )
+    {
+        OuterStruct badStruct = goodStruct;
+        InnerStruct* inner = 0 == i ? &badStruct.Inner : &badStruct.InnerArray[i-1];
+        char* jsonString = NULL;
+        JlDataObject* object = NULL;
+
+        inner->Code[2] = 'x';
+        JL_ASSERT_STATUS( JlStructToJson( &badStruct, marshalOuterStruct, NumElements(marshalOuterStruct), false, &jsonString ), JL_STATUS_STRING_NOT_TERMINATED );
+        JL_ASSERT_NULL( jsonString );
+        JL_ASSERT_STATUS( JlMarshallFromStructToNewDataObject( &badStruct, marshalOuterStruct, NumElements(marshalOuterStruct), &object ), JL_STATUS_STRING_NOT_TERMINATED );
+        JL_ASSERT_NULL( object );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -769,4 +829,5 @@ void
     WjTestLib_AddTest( TestMarshallArrayStructs, "ArrayStructs" );
     WjTestLib_AddTest( TestMarshallBinary, "BinaryData" );
     WjTestLib_AddTest( TestMarshallBinarySizeFirst, "BinarySizeFirst" );
+    WjTestLib_AddTest( TestMarshallFailures, "Failures" );
 }

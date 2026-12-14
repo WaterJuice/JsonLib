@@ -61,6 +61,9 @@
   allocator returns NULL for an allocation of 0 bytes. No allocation is made for this now.
 - A `JlMarshallBinary` field was output as `null` if its size was the first field in the
   struct.
+- Memory leaks when marshalling a struct failed. The objects for a list, or a struct within a
+  list, were not freed if something in them could not be marshalled, such as a fixed size
+  string that was not terminated.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

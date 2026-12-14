@@ -388,6 +388,12 @@ JL_STATUS
         }
     }
 
+    if( JL_STATUS_SUCCESS != jlStatus  &&  NULL != *pNewObject )
+    {
+        // Don't leave a partly completed object for the caller to have to free
+        (void) JlFreeObjectTree( pNewObject );
+    }
+
     return jlStatus;
 }
 
@@ -437,6 +443,12 @@ JL_STATUS
     {
         // Unknown data type
         jlStatus = JL_STATUS_INVALID_TYPE;
+    }
+
+    if( JL_STATUS_SUCCESS != jlStatus  &&  NULL != *pNewObject )
+    {
+        // Don't leave a partly completed object for the caller to have to free
+        (void) JlFreeObjectTree( pNewObject );
     }
 
     return jlStatus;
@@ -514,8 +526,43 @@ JL_STATUS
             if( JL_STATUS_SUCCESS == jlStatus )
             {
                 jlStatus = JlAttachObjectToListObject( *pNewListObject, newObject );
+                if( JL_STATUS_SUCCESS != jlStatus )
+                {
+                    (void) JlFreeObjectTree( &newObject );
+                }
             }
         }
+
+        if( JL_STATUS_SUCCESS != jlStatus )
+        {
+            // Don't leave a partly completed list for the caller to have to free
+            (void) JlFreeObjectTree( pNewListObject );
+        }
+    }
+
+    return jlStatus;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  AttachNewObjectToDictionary
+//
+//  Attaches NewObject to the dictionary. If this fails then NewObject is freed, as there is nothing else that owns
+//  it.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JL_STATUS
+    AttachNewObjectToDictionary
+    (
+        JlDataObject*               DictionaryObject,
+        char const*                 KeyName,
+        JlDataObject*               NewObject
+    )
+{
+    JL_STATUS jlStatus = JlAttachObjectToDictionaryObject( DictionaryObject, KeyName, NewObject );
+
+    if( JL_STATUS_SUCCESS != jlStatus )
+    {
+        (void) JlFreeObjectTree( &NewObject );
     }
 
     return jlStatus;
@@ -556,7 +603,7 @@ JL_STATUS
             if( JL_STATUS_SUCCESS == jlStatus )
             {
                 // Attach the object to the dictionary
-                jlStatus = JlAttachObjectToDictionaryObject( DictionaryObject, currentItem->Name, newListObject );
+                jlStatus = AttachNewObjectToDictionary( DictionaryObject, currentItem->Name, newListObject );
             }
         }
         else if( JL_DATA_TYPE_DICTIONARY == currentItem->Type )
@@ -574,7 +621,7 @@ JL_STATUS
                 jlStatus = JlCreateObject( JL_DATA_TYPE_DICTIONARY, &childDictionary );
                 if( JL_STATUS_SUCCESS == jlStatus )
                 {
-                    jlStatus = JlAttachObjectToDictionaryObject( DictionaryObject, currentItem->Name, childDictionary );
+                    jlStatus = AttachNewObjectToDictionary( DictionaryObject, currentItem->Name, childDictionary );
                 }
             }
 
@@ -610,7 +657,7 @@ JL_STATUS
             if( JL_STATUS_SUCCESS == jlStatus )
             {
                 // Attach the object to the dictionary
-                jlStatus = JlAttachObjectToDictionaryObject( DictionaryObject, currentItem->Name, newObject );
+                jlStatus = AttachNewObjectToDictionary( DictionaryObject, currentItem->Name, newObject );
             }
         }
     }
