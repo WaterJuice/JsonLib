@@ -135,7 +135,8 @@ JL_STATUS
         }
         else
         {
-            // String was a NULL string, so leave it NULL
+            // String was a NULL string
+            *OutputStrPtr = NULL;
             jlStatus = JL_STATUS_SUCCESS;
         }
     }
@@ -706,6 +707,14 @@ JL_STATUS
         jlStatus = JL_STATUS_SUCCESS;
     }
 
+    if( JL_STATUS_SUCCESS != jlStatus  &&  NULL != array )
+    {
+        // Free the elements that were completed, and the array if it was allocated. The element that failed has already
+        // freed anything that it allocated.
+        (void) FreeUnmarshalledList( Description, Output, newCountValue );
+        (void) JlMemoryWriteCountValue( ArrayCountPtr, ArrayCountSize, 0 );
+    }
+
     if(     JL_STATUS_SUCCESS != jlStatus
         &&  NULL != pErrorAtPos
         &&  0 == *pErrorAtPos )
@@ -718,7 +727,51 @@ JL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  FreeFieldsFromDictionary
+//
+//  Frees the fields in the structure which were allocated by UnmarshallDictionary for the same DictionaryObject.
+//  Only fields that have an item in DictionaryObject are freed. Anything else was already in the structure, so may
+//  not be something that can be freed.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+void
+    FreeFieldsFromDictionary
+    (
+        JlDataObject const*         DictionaryObject,
+        JlMarshallElement const*    StructDescription,
+        size_t                      StructDescriptionCount,
+        void*                       Structure
+    )
+{
+    for( size_t i=0; i<StructDescriptionCount; i++ )
+    {
+        JlMarshallElement const* currentItem = &StructDescription[i];
+        JlDataObject* object = NULL;
+
+        if( JL_STATUS_SUCCESS == JlGetObjectFromDictionaryByKey( DictionaryObject, currentItem->Name, &object ) )
+        {
+            if( JL_DATA_TYPE_DICTIONARY == currentItem->Type  &&  !currentItem->IsArray )
+            {
+                // Structure within this one, so this needs the same check for each of its fields.
+                FreeFieldsFromDictionary(
+                    object,
+                    currentItem->ChildStructDescription, currentItem->ChildStructDescriptionCount,
+                    ((uint8_t*)Structure) + currentItem->FieldOffset );
+            }
+            else
+            {
+                // Free just this one field
+                (void) FreeUnmarshalledDictionary( currentItem, 1, Structure );
+            }
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  UnmarshallDictionary
+//
+//  If this fails then anything it allocated in the structure has been freed, and those pointers are NULL.
+//  Allocations that were already in the structure, and were not being replaced, are left as they were.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
@@ -733,6 +786,7 @@ JL_STATUS
     )
 {
     JL_STATUS jlStatus = JL_STATUS_SUCCESS;
+    size_t numItemsCompleted = 0;
 
     for( uint32_t i=0; i<StructDescriptionCount && JL_STATUS_SUCCESS==jlStatus; i++ )
     {
@@ -805,6 +859,17 @@ JL_STATUS
             // it as default
             jlStatus = JL_STATUS_SUCCESS;
         }
+
+        if( JL_STATUS_SUCCESS == jlStatus )
+        {
+            numItemsCompleted += 1;
+        }
+    }
+
+    if( JL_STATUS_SUCCESS != jlStatus )
+    {
+        // The item that failed has already freed anything that it allocated, so this is just for the ones before it.
+        FreeFieldsFromDictionary( DictionaryObject, StructDescription, numItemsCompleted, Structure );
     }
 
     return jlStatus;
@@ -920,6 +985,12 @@ JL_STATUS
                     JlFree( *stringPtr );
                     *stringPtr = NULL;
                 }
+                if( itemDescription->IsBase64 )
+                {
+                    // This has a size as well
+                    void* sizeFieldPtr = ((uint8_t*)Structure) + itemDescription->CountFieldOffset;
+                    (void) JlMemoryWriteCountValue( sizeFieldPtr, itemDescription->CountFieldSize, 0 );
+                }
                 jlStatus = JL_STATUS_SUCCESS;
             }
             else
@@ -951,6 +1022,7 @@ JL_STATUS
 //  For any item in the structure being filled in with data from DictionaryObject, this function will deallocate any
 //  existing item (This is to allow partial fills from subsets of the JSON). To avoid deallocating anything use
 //  JlUnmarshallToStructEx function
+//  If this fails then every allocation in the structure is deallocated, including those that were already there.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlUnmarshallToStruct
@@ -975,6 +1047,8 @@ JL_STATUS
 //  deallocate any existing item (This is to allow partial fills from subsets of the JSON).
 //  If IgnoreExistingValuesInStruct is true then this will not deallocate existing items and will just overwrite
 //  the value.
+//  If this fails then everything that it allocated in the structure is deallocated, and those fields are set to NULL.
+//  Everything else that was in the structure is deallocated too, unless IgnoreExistingValuesInStruct is true.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlUnmarshallToStructEx
@@ -1007,11 +1081,12 @@ JL_STATUS
                 IgnoreExistingValuesInStruct,
                 Structure,
                 pErrorAtPos );
-            if( JL_STATUS_SUCCESS != jlStatus )
+            if( JL_STATUS_SUCCESS != jlStatus && !IgnoreExistingValuesInStruct )
             {
-                // Deallocate items we may have allocated before the error occurred. Note this will also deallocate any
-                // items that were in the structure before hand, however the structure is not guaranteed to be preserved from
+                // The items we allocated before the error occurred have been deallocated already. This deallocates any
+                // items that were in the structure before hand, as the structure is not guaranteed to be preserved from
                 // original at this point anyway because other items may have been overwritten already.
+                // If we are ignoring existing values then they may not be something that can be deallocated.
                 (void) JlUnmarshallFreeStructAllocs( StructDescription, StructDescriptionCount, Structure );
             }
         }

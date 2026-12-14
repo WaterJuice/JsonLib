@@ -63,6 +63,9 @@ This function will deallocate any existing values within the struct that are bei
 values (note it will not deallocate the entire struct, just the items being replaced). To avoid any deallocations
 at all use `JlJsonToStructEx`.
 
+If the unmarshalling fails then every allocation in the struct is deallocated, including those that were already there.
+If it is the parsing that fails then the struct is not changed.
+
 This function will allow JSON5 input. To restrict to strict JSON use `JlJsonStructToStruct`
 
 The mapping type `JlMarshallElement` is described later in this guide.
@@ -87,7 +90,9 @@ JlJsonToStructEx
 This extended function provides same ability as `JlJsonToStruct` with two additional options.
 
  `IgnoreExistingValuesInStruct` specifies whether the Structure contains existing data from a previous unmarshall that
- should be deallocated, or whether to ignore any existing values in the structure.
+ should be deallocated, or whether to ignore any existing values in the structure. If the unmarshalling fails then
+ everything that it allocated in the structure is deallocated, and those fields are set to NULL. Existing values are
+ deallocated as well unless they are being ignored.
 
 `AllowJson5` specifies whether JSON5 will be accepted, if false then strict JSON rules are applied (including no
 comments allowed)

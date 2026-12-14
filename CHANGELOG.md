@@ -64,6 +64,13 @@
 - Memory leaks when marshalling a struct failed. The objects for a list, or a struct within a
   list, were not freed if something in them could not be marshalled, such as a fixed size
   string that was not terminated.
+- When unmarshalling failed with `IgnoreExistingValuesInStruct` set, every pointer in the
+  struct was freed. That option is for structs where these may not have come from this
+  library, so it could crash or corrupt memory. Only what was allocated by the failed call is
+  freed now.
+- Memory leak when unmarshalling failed part way through a struct in an array.
+- Unmarshalling a `null` with `IgnoreExistingValuesInStruct` set left the old pointer in the
+  struct rather than setting it to NULL.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

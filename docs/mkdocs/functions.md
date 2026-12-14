@@ -31,6 +31,9 @@ This function deallocates any existing values within the struct that are being r
 values (it does not deallocate the entire struct, only the items being replaced). To avoid any
 deallocations, use `JlJsonToStructEx`.
 
+If unmarshalling fails, every allocation in the struct is deallocated, including those that were already
+there. If parsing fails, the struct is not changed.
+
 Use `JlUnmarshallFreeStructAllocs` to free any allocations made in the structure by this function.
 
 ## JlJsonToStructEx
@@ -52,7 +55,9 @@ JL_STATUS
 The extended form of `JlJsonToStruct` with two additional options.
 
 `IgnoreExistingValuesInStruct` specifies whether the structure contains existing data from a previous
-unmarshal that should be deallocated, or whether existing values should be ignored.
+unmarshal that should be deallocated, or whether existing values should be ignored. If unmarshalling
+fails, everything it allocated in the structure is deallocated and those fields are set to NULL. Existing
+values are deallocated as well, unless they are being ignored.
 
 `AllowJson5` specifies whether JSON5 is accepted. If false, strict JSON rules are applied (including no
 comments).

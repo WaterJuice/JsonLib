@@ -2021,6 +2021,123 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestUnmarshallFailures
+//
+//  Regression: when unmarshalling failed, allocations in an array element that was only partly filled in were not
+//  freed. Also pointers that were already in the struct were freed even with IgnoreExistingValuesInStruct set, when
+//  they might not be ones that can be freed. The memory leaks are detected by WjTestLib.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestUnmarshallFailures
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+    size_t errorAtPos = 0;
+
+    typedef struct
+    {
+        char*       Str;
+        char*       NotInJson;
+        uint32_t    Num;
+    } InnerStruct;
+
+    typedef struct
+    {
+        char*           Str;
+        char*           NotInJson;
+        InnerStruct     Inner;
+        char**          Strs;
+        size_t          StrsCount;
+        InnerStruct*    Array;
+        size_t          ArrayCount;
+        InnerStruct     FixArray [2];
+        size_t          FixArrayCount;
+        void*           Blob;
+        size_t          BlobSize;
+        uint32_t        Num;
+    } OuterStruct;
+
+    JlMarshallElement mapInner[] = {
+        JlMarshallString( InnerStruct, Str, "str" ),
+        JlMarshallString( InnerStruct, NotInJson, "not" ),
+        JlMarshallUnsigned( InnerStruct, Num, "num" ),
+    };
+    JlMarshallElement map[] = {
+        JlMarshallString( OuterStruct, Str, "str" ),
+        JlMarshallString( OuterStruct, NotInJson, "not" ),
+        JlMarshallStruct( OuterStruct, Inner, "inner", mapInner, NumElements(mapInner) ),
+        JlMarshallStringArray( OuterStruct, Strs, StrsCount, "strs" ),
+        JlMarshallStructArray( OuterStruct, Array, ArrayCount, "array", InnerStruct, mapInner, NumElements(mapInner) ),
+        JlMarshallStructFixedArray( OuterStruct, FixArray, FixArrayCount, "fixArray", InnerStruct, mapInner, NumElements(mapInner) ),
+        JlMarshallBinary( OuterStruct, Blob, BlobSize, "blob" ),
+        JlMarshallUnsigned( OuterStruct, Num, "num" ),
+    };
+
+    // Each of these fails at a different place. They all have the wrong type for a number.
+    char const* const badJson[] = {
+        // Last field, so everything else has been filled in
+        ( "{\"str\":\"a\",\"inner\":{\"str\":\"b\",\"num\":1},\"strs\":[\"c\",\"d\"],\"array\":[{\"str\":\"e\"},{\"str\":\"f\"}],"
+          "\"fixArray\":[{\"str\":\"g\"},{\"str\":\"h\"}],\"blob\":\"aGVsbG8\",\"num\":\"bad\"}" ),
+        // Within a struct
+        "{\"str\":\"a\",\"inner\":{\"str\":\"b\",\"num\":\"bad\"}}",
+        // Second element of an array, after its string has been allocated
+        "{\"str\":\"a\",\"array\":[{\"str\":\"e\",\"not\":\"x\",\"num\":1},{\"str\":\"f\",\"not\":\"y\",\"num\":\"bad\"}]}",
+        "{\"str\":\"a\",\"fixArray\":[{\"str\":\"g\",\"not\":\"x\",\"num\":1},{\"str\":\"h\",\"not\":\"y\",\"num\":\"bad\"}]}",
+        // Array of strings
+        "{\"str\":\"a\",\"strs\":[\"c\",\"d\",5]}" };
+
+    for( size_t i=0; i<NumElements(badJson); i++ )
+    {
+        // Ignoring existing values. The struct has pointers in it that would crash if they were freed. These must be
+        // left alone if they are not in the json, and what was filled in must have been freed and set to NULL.
+        OuterStruct theStruct = {0};
+        theStruct.Str = "static";
+        theStruct.NotInJson = "static";
+        theStruct.Inner.Str = "static";
+        theStruct.Inner.NotInJson = "static";
+        JL_ASSERT_STATUS( JlJsonToStructEx( badJson[i], map, NumElements(map), true, true, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+        JL_ASSERT( 0 != errorAtPos );
+        JL_ASSERT_NULL( theStruct.Str );
+        JL_ASSERT( NULL != theStruct.NotInJson && 0 == strcmp( theStruct.NotInJson, "static" ) );
+        JL_ASSERT( NULL != theStruct.Inner.NotInJson && 0 == strcmp( theStruct.Inner.NotInJson, "static" ) );
+        if( i < 2 )
+        {
+            JL_ASSERT_NULL( theStruct.Inner.Str );
+        }
+        JL_ASSERT( NULL == theStruct.Strs && 0 == theStruct.StrsCount );
+        JL_ASSERT( NULL == theStruct.Array && 0 == theStruct.ArrayCount );
+        JL_ASSERT( 0 == theStruct.FixArrayCount );
+        JL_ASSERT( NULL == theStruct.FixArray[0].Str && NULL == theStruct.FixArray[0].NotInJson );
+        JL_ASSERT( NULL == theStruct.FixArray[1].Str && NULL == theStruct.FixArray[1].NotInJson );
+        JL_ASSERT( NULL == theStruct.Blob && 0 == theStruct.BlobSize );
+
+        // Otherwise everything that was already in the struct is freed as well
+        memset( &theStruct, 0, sizeof(theStruct) );
+        JL_ASSERT_SUCCESS( JlJsonToStruct(
+            "{\"str\":\"a\",\"not\":\"b\",\"inner\":{\"str\":\"c\",\"not\":\"d\"},\"strs\":[\"e\"],\"array\":[{\"not\":\"f\"}],"
+            "\"fixArray\":[{\"not\":\"g\"}],\"blob\":\"aGVsbG8\"}", map, NumElements(map), &theStruct, &errorAtPos ) );
+        JL_ASSERT_STATUS( JlJsonToStruct( badJson[i], map, NumElements(map), &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+        JL_ASSERT( NULL == theStruct.Str && NULL == theStruct.NotInJson );
+        JL_ASSERT( NULL == theStruct.Inner.Str && NULL == theStruct.Inner.NotInJson );
+        JL_ASSERT( NULL == theStruct.Strs && 0 == theStruct.StrsCount );
+        JL_ASSERT( NULL == theStruct.Array && 0 == theStruct.ArrayCount );
+        JL_ASSERT( 0 == theStruct.FixArrayCount && NULL == theStruct.FixArray[0].NotInJson );
+        JL_ASSERT( NULL == theStruct.Blob && 0 == theStruct.BlobSize );
+    }
+
+    // A null must replace what was there, even when it is being ignored
+    InnerStruct inner = { "static", "static", 0 };
+    JL_ASSERT_SUCCESS( JlJsonToStructEx( "{\"str\":null}", mapInner, NumElements(mapInner), true, true, &inner, &errorAtPos ) );
+    JL_ASSERT_NULL( inner.Str );
+    JL_ASSERT_NOT_NULL( inner.NotInJson );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -2055,4 +2172,5 @@ void
     WjTestLib_AddTest( TestUnmarshallSurrogatePairs, "SurrogatePairs" );
     WjTestLib_AddTest( TestUnmarshallSingleValueForArray, "SingleValueForArray" );
     WjTestLib_AddTest( TestUnmarshallSignedIntoUnsigned, "SignedIntoUnsigned" );
+    WjTestLib_AddTest( TestUnmarshallFailures, "Failures" );
 }

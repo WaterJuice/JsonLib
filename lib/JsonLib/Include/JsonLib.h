@@ -188,6 +188,7 @@ JL_STATUS
 //  For any item in the structure being filled in with data from DictionaryObject, this function will deallocate any
 //  existing item (This is to allow partial fills from subsets of the JSON). To avoid deallocating anything use
 //  JlUnmarshallToStructEx function
+//  If this fails then every allocation in the structure is deallocated, including those that were already there.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlUnmarshallToStruct
@@ -209,6 +210,8 @@ JL_STATUS
 //  deallocate any existing item (This is to allow partial fills from subsets of the JSON).
 //  If IgnoreExistingValuesInStruct is true then this will not deallocate existing items and will just overwrite
 //  the value.
+//  If this fails then everything that it allocated in the structure is deallocated, and those fields are set to NULL.
+//  Everything else that was in the structure is deallocated too, unless IgnoreExistingValuesInStruct is true.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlUnmarshallToStructEx
@@ -269,6 +272,8 @@ JL_STATUS
 //  This function will deallocate any existing values within the struct that are being replaced with the new Json
 //  values (note it will not deallocate the entire struct, just the items being replaced). To avoid any deallocations
 //  at all use JlJsonToStructEx with IgnoreExistingValuesInStruct true
+//  If the unmarshalling fails then every allocation in the struct is deallocated, including those that were already
+//  there.
 //  This function will allow Json5 input. To restrict to Json1 use JlJsonStructToStruct
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
@@ -288,6 +293,8 @@ JL_STATUS
 //  To free the items allocated in the structure use JlUnmarshallFreeStructAllocs.
 //  This extended version specifies whether the Structure contains existing data from a previous unmarshall that should
 //  be deallocated, or whether to ignore any existing values in struct
+//  If the unmarshalling fails then everything that it allocated in the struct is deallocated. Existing values are
+//  deallocated as well unless they are being ignored.
 //  AllowJson5 specifies whether Json5 will be accepted.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
