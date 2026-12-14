@@ -256,7 +256,7 @@ WJTL_STATUS
     WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
 
     JL_ASSERT_SUCCESS( VerifyOutputString( "string", "\"string\"", false ) );
-    JL_ASSERT_SUCCESS( VerifyOutputString( "", "null", false ) );
+    JL_ASSERT_SUCCESS( VerifyOutputString( "", "\"\"", false ) );
     JL_ASSERT_SUCCESS( VerifyOutputString( NULL, "null", false ) );
 
     JL_ASSERT_SUCCESS( VerifyOutputString( " string ", "\" string \"", false ) );

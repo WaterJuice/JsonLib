@@ -43,6 +43,9 @@ Throughout the reference below, count fields must be an unsigned integer of 8, 1
 | `JlMarshallStringArray( STRUCT, Field, CountField, Key )` | A list of strings, to an allocated `char**` array plus count. |
 | `JlMarshallStringFixedArray( STRUCT, Field, CountField, Key )` | A list of strings, to a fixed `char*[n]` array plus count. |
 
+A JSON `null` is represented by a NULL pointer, which is not the same as an empty string. A fixed-size
+`char[n]` field has no pointer, so a `null` sets it to an empty string.
+
 ## Structs
 
 | Macro | Maps to |

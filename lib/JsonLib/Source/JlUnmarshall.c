@@ -473,8 +473,11 @@ JL_STATUS
                         jlStatus = JL_STATUS_INVALID_DATA;
                     }
 
-                    JlFree( data );
-                    data = NULL;
+                    if( NULL != data )
+                    {
+                        JlFree( data );
+                        data = NULL;
+                    }
                 }
             }
         }

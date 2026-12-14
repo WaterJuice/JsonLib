@@ -529,7 +529,8 @@ JL_STATUS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  JlSetObjectString
 //
-//  Sets the value of a string object
+//  Sets the value of a string object. If String is NULL then this is a json null, which is not the same as a string
+//  that is empty.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlSetObjectString
@@ -544,36 +545,26 @@ JL_STATUS
     {
         if( JL_DATA_TYPE_STRING == StringObject->Type )
         {
-            if( NULL != StringObject->String )
-            {
-                // Remove existing string
-                JlFree( StringObject->String );
-                StringObject->String = NULL;
-            }
-
-            size_t length = 0;
+            char* newString = NULL;
             if( NULL != String )
             {
-                length = strlen( String );
+                newString = JlStrDup( String );
             }
 
-            if( length > 0 )
+            if( NULL == String || NULL != newString )
             {
-                // Only create a buffer if there is data. No need to just store a Zero terminator.
-                StringObject->String = JlStrDup( String );
                 if( NULL != StringObject->String )
                 {
-                    jlStatus = JL_STATUS_SUCCESS;
+                    // Remove existing string
+                    JlFree( StringObject->String );
                 }
-                else
-                {
-                    jlStatus = JL_STATUS_OUT_OF_MEMORY;
-                }
+
+                StringObject->String = newString;
+                jlStatus = JL_STATUS_SUCCESS;
             }
             else
             {
-                // Nothing more to do.
-                jlStatus = JL_STATUS_SUCCESS;
+                jlStatus = JL_STATUS_OUT_OF_MEMORY;
             }
         }
         else
@@ -1029,6 +1020,7 @@ size_t
 //  JlGetObjectString
 //
 //  Gets the string from a String object. This returns the pointer of the internal string and must not be modified.
+//  *pString will be NULL if it is a json null.
 //  Returns JL_STATUS_WRONG_TYPE if the object is not a string object
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS

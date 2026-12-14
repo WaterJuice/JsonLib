@@ -41,7 +41,7 @@ JL_STATUS
 //  Decodes base64 into binary. This takes a string and will stop when it hits the end of string OR a padding
 //  character. Any characters following the padding character will be ignored. Non base64 characters in the input
 //  will return an error.
-//  Use JlFree to deallocate *pData
+//  Use JlFree to deallocate *pData. This will be NULL if there was nothing to decode.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlBase64Decode

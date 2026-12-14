@@ -71,7 +71,7 @@ WJTL_STATUS
         "{\"Key1\":\"Value1\",\"Key2\":\"Value2\",\"Key3\":[1,2,3,4,5,6,7],"
         "\"Key4\":{\"SubKey1\":true,\"SubKey2\":false,\"SubKey3\":null},"
         "\"Key5\":{\"a\":1000,\"b\":2000.5,\"c\":-3000,\"d\":-4e+123},"
-        "\"Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,null,{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
+        "\"Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,\"\",{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
 
     JL_ASSERT_SUCCESS( JlFreeObjectTree( &objectTree ) );
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
@@ -86,7 +86,7 @@ WJTL_STATUS
         "{\"Key1\":\"Value1\",\"Key2\":\"Value2\",\"Key3\":[1,2,3,4,5,6,7],"
         "\"Key4\":{\"SubKey1\":true,\"SubKey2\":false,\"SubKey3\":null},"
         "\"Key5\":{\"a\":1000,\"b\":2000.5,\"c\":-3000,\"d\":-4e+123},"
-        "\"Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,null,{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
+        "\"Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,\"\",{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
 
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
 
@@ -128,7 +128,7 @@ WJTL_STATUS
         "            4,\n"
         "            -5,\n"
         "            null,\n"
-        "            null,\n"
+        "            \"\",\n"
         "            {\n"
         "                \"a\": 0\n"
         "            }\n"
@@ -179,7 +179,7 @@ WJTL_STATUS
         "{\"Key1\":\"Value1\",\"Key2\":\"Value2\",\"Key3\":[1,2,3,4,5,6,7],"
         "\"Key 4\":{\"SubKey1\":true,\"SubKey2\":false,\"SubKey3\":null},"
         "\"Key5\":{\"a\":4096,\"b\":2000.5,\"c\":-3000,\"d\":-4e+123},"
-        "\"0Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,null,{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
+        "\"0Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,\"\",{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
 
     // Output as Json5, Allow bare keywords
@@ -188,7 +188,7 @@ WJTL_STATUS
         "{Key1:\"Value1\",Key2:\"Value2\",Key3:[1,2,3,4,5,6,7],"
         "\"Key 4\":{SubKey1:true,SubKey2:false,SubKey3:null},"
         "Key5:{a:4096,b:2000.5,c:-3000,d:-4e+123},"
-        "\"0Key6\":{a:[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,null,{a:0}],b:{c:1,d:2}}}" ) == 0 );
+        "\"0Key6\":{a:[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,\"\",{a:0}],b:{c:1,d:2}}}" ) == 0 );
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
 
     // Output as Json5, use single quotes instead of double
@@ -197,7 +197,7 @@ WJTL_STATUS
         "{'Key1':'Value1','Key2':'Value2','Key3':[1,2,3,4,5,6,7],"
         "'Key 4':{'SubKey1':true,'SubKey2':false,'SubKey3':null},"
         "'Key5':{'a':4096,'b':2000.5,'c':-3000,'d':-4e+123},"
-        "'0Key6':{'a':['aa','bb',true,false,1,2,3,4,-5,null,null,{'a':0}],'b':{'c':1,'d':2}}}" ) == 0 );
+        "'0Key6':{'a':['aa','bb',true,false,1,2,3,4,-5,null,'',{'a':0}],'b':{'c':1,'d':2}}}" ) == 0 );
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
 
     // Output as Json5, Allow bare keywords and single quotes instead of double
@@ -206,7 +206,7 @@ WJTL_STATUS
         "{Key1:'Value1',Key2:'Value2',Key3:[1,2,3,4,5,6,7],"
         "'Key 4':{SubKey1:true,SubKey2:false,SubKey3:null},"
         "Key5:{a:4096,b:2000.5,c:-3000,d:-4e+123},"
-        "'0Key6':{a:['aa','bb',true,false,1,2,3,4,-5,null,null,{a:0}],b:{c:1,d:2}}}" ) == 0 );
+        "'0Key6':{a:['aa','bb',true,false,1,2,3,4,-5,null,'',{a:0}],b:{c:1,d:2}}}" ) == 0 );
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
 
     // Output as Json5, add trailing commas
@@ -215,7 +215,7 @@ WJTL_STATUS
         "{\"Key1\":\"Value1\",\"Key2\":\"Value2\",\"Key3\":[1,2,3,4,5,6,7,],"
         "\"Key 4\":{\"SubKey1\":true,\"SubKey2\":false,\"SubKey3\":null,},"
         "\"Key5\":{\"a\":4096,\"b\":2000.5,\"c\":-3000,\"d\":-4e+123,},"
-        "\"0Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,null,{\"a\":0,},],\"b\":{\"c\":1,\"d\":2,},},}" ) == 0 );
+        "\"0Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,\"\",{\"a\":0,},],\"b\":{\"c\":1,\"d\":2,},},}" ) == 0 );
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
 
     // Output as Json5, allow hex
@@ -224,7 +224,7 @@ WJTL_STATUS
         "{\"Key1\":\"Value1\",\"Key2\":\"Value2\",\"Key3\":[0x01,2,3,4,0x05,6,7],"
         "\"Key 4\":{\"SubKey1\":true,\"SubKey2\":false,\"SubKey3\":null},"
         "\"Key5\":{\"a\":0x1000,\"b\":2000.5,\"c\":-3000,\"d\":-4e+123},"
-        "\"0Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,null,{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
+        "\"0Key6\":{\"a\":[\"aa\",\"bb\",true,false,1,2,3,4,-5,null,\"\",{\"a\":0}],\"b\":{\"c\":1,\"d\":2}}}" ) == 0 );
     JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
 
     // Output with all options set!
@@ -267,7 +267,7 @@ WJTL_STATUS
     "            4,\n"
     "            -5,\n"
     "            null,\n"
-    "            null,\n"
+    "            '',\n"
     "            {\n"
     "                a: 0,\n"
     "            },\n"
@@ -868,6 +868,77 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestEmptyStrings
+//
+//  Regression: an empty string was stored as a NULL, which is how a json null is stored. So it was output as null.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestEmptyStrings
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct
+    {
+        char*       Str;
+        char        FixStr [8];
+        char**      StrArray;
+        size_t      StrArrayCount;
+        void*       Blob;
+        size_t      BlobSize;
+    } StringStruct;
+
+    JlMarshallElement map[] = {
+        JlMarshallString( StringStruct, Str, "str" ),
+        JlMarshallStringFixed( StringStruct, FixStr, "fix" ),
+        JlMarshallStringArray( StringStruct, StrArray, StrArrayCount, "array" ),
+        JlMarshallBinary( StringStruct, Blob, BlobSize, "blob" ),
+    };
+
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "[\"\",null,{\"\":\"\"}]", JL_OUTPUT_FLAGS_NONE, "[\"\",null,{\"\":\"\"}]" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( true, "['',null]", JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES, "['',null]" ) );
+
+    // Empty strings are not NULL in the struct
+    StringStruct theStruct = {0};
+    char* output = NULL;
+    JL_ASSERT_SUCCESS( JlJsonToStruct( "{\"str\":\"\",\"fix\":\"\",\"array\":[\"\",null],\"blob\":\"\"}", map, NumElements(map), &theStruct, NULL ) );
+    JL_ASSERT( NULL != theStruct.Str && 0 == strcmp( theStruct.Str, "" ) );
+    JL_ASSERT( 0 == strcmp( theStruct.FixStr, "" ) );
+    JL_ASSERT( 2 == theStruct.StrArrayCount );
+    JL_ASSERT( NULL != theStruct.StrArray[0] && 0 == strcmp( theStruct.StrArray[0], "" ) );
+    JL_ASSERT_NULL( theStruct.StrArray[1] );
+
+    // There is nothing to allocate for an empty blob, so that is still NULL
+    JL_ASSERT_NULL( theStruct.Blob );
+    JL_ASSERT( 0 == theStruct.BlobSize );
+
+    JL_ASSERT_SUCCESS( JlStructToJson( &theStruct, map, NumElements(map), false, &output ) );
+    JL_ASSERT( 0 == strcmp( output, "{\"str\":\"\",\"fix\":\"\",\"array\":[\"\",null],\"blob\":null}" ) );
+    JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &output ) );
+
+    // A null is NULL. A fixed string does not have a pointer so it can only be empty
+    JL_ASSERT_SUCCESS( JlJsonToStruct( "{\"str\":null,\"fix\":null}", map, NumElements(map), &theStruct, NULL ) );
+    JL_ASSERT_NULL( theStruct.Str );
+    JL_ASSERT( 0 == strcmp( theStruct.FixStr, "" ) );
+    JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( map, NumElements(map), &theStruct ) );
+
+    // The string in an object can be set from itself
+    JlDataObject* object = NULL;
+    char const* string = NULL;
+    JL_ASSERT_SUCCESS( JlCreateStringObject( "abc", &object ) );
+    JL_ASSERT_SUCCESS( JlGetObjectString( object, &string ) );
+    JL_ASSERT_SUCCESS( JlSetObjectString( object, string + 1 ) );
+    JL_ASSERT_SUCCESS( JlGetObjectString( object, &string ) );
+    JL_ASSERT( 0 == strcmp( string, "bc" ) );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -892,4 +963,5 @@ void
     WjTestLib_AddTest( TestLocale, "Locale" );
     WjTestLib_AddTest( TestInfinityAndNan, "InfinityAndNan" );
     WjTestLib_AddTest( TestNegativeZero, "NegativeZero" );
+    WjTestLib_AddTest( TestEmptyStrings, "EmptyStrings" );
 }

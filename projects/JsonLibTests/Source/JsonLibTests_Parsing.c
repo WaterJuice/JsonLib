@@ -73,13 +73,14 @@ WJTL_STATUS
     JL_ASSERT( errorAtPos == 0 );
 
     JL_ASSERT_SUCCESS( JlGetObjectString( object, &stringPtr ) );
-    if( NULL != stringPtr )
+    if( NULL != stringPtr && NULL != String )
     {
         JL_ASSERT( strcmp( String, stringPtr ) == 0 );
     }
     else
     {
-        JL_ASSERT( NULL == String );
+        // If one is NULL then the other must be as well
+        JL_ASSERT( String == stringPtr );
     }
 
     JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
@@ -131,7 +132,7 @@ WJTL_STATUS
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"SingleString\"", "SingleString" ) );
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"Single'String\"", "Single'String" ) );
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"a\"", "a" ) );
-    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"\"", NULL ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"\"", "" ) );
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"\\n\"", "\n" ) );
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\" \\b \\n \\r \\\" \\\\ \\f \\t \\/ \"", " \b \n \r \" \\ \f \t / " ) );
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\" \\u0000 \"", " \xc0\x80 " ) );
@@ -829,8 +830,7 @@ WJTL_STATUS
     JL_ASSERT_NOT_NULL( enumerator );
     JL_ASSERT( JlGetObjectType( object ) == JL_DATA_TYPE_STRING );
     JL_ASSERT_SUCCESS( JlGetObjectString( object, &stringPtr ) );
-    if(     NULL == TheString
-        ||  0 == TheString[0] )
+    if( NULL == TheString )
     {
         JL_ASSERT( NULL == stringPtr );
     }
@@ -946,7 +946,7 @@ WJTL_STATUS
     // Test a list of different items
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsListOfDifferentThingNBS( IsJson5, "[100,true,\"string\"]", 100, true, "string" ) );
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsListOfDifferentThingNBS( IsJson5, "[0,false,\"\"]", 0, false, "" ) );
-    JL_ASSERT_SUCCESS( VerifyJsonParsesAsListOfDifferentThingNBS( IsJson5, "[0,false,null]", 0, false, "" ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsListOfDifferentThingNBS( IsJson5, "[0,false,null]", 0, false, NULL ) );
 
     // Test a list of dictionaries
     JL_ASSERT_SUCCESS( VerifyJsonParsesAsListOfDictionariesOfNumbers( IsJson5, "[{\"num1\":1,\"num2\":2},{\"num3\":3,\"num4\":4}]", 2, 2 ) );

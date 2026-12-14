@@ -13,6 +13,9 @@
   which has no way to represent them. They were being output as `inf` and `nan`, which other
   parsers would reject. If any of the JSON5 output flags are set then they are output as
   `Infinity` and `NaN`.
+- An empty string is no longer treated as a `null`. Reading `""` into a `char*` field gives a
+  pointer to an empty string, where it used to be NULL. An empty string in a struct is output
+  as `""` where it used to be `null`, which includes every `char[n]` field that is empty.
 
 ## Fixed
 
@@ -51,6 +54,8 @@
 - Parsing JSON5 strings now accepts everything that it allows in one. It rejected `\xHH`,
   `\v`, and `\0`, any other character being escaped, control characters such as a tab, and
   new lines being escaped in a key.
+- Decoding Base64 that contains no data reported that it was out of memory if the memory
+  allocator returns NULL for an allocation of 0 bytes. No allocation is made for this now.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

@@ -178,7 +178,7 @@ JL_STATUS
 //  Decodes base64 into binary. This takes a string and will stop when it hits the end of string OR a padding
 //  character. Any characters following the padding character will be ignored. Non base64 characters in the input
 //  will return an error.
-//  Use JlFree to deallocate *pData
+//  Use JlFree to deallocate *pData. This will be NULL if there was nothing to decode.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlBase64Decode
@@ -233,55 +233,57 @@ JL_STATUS
                 dataSize += numExtraBytes;
             }
 
-            uint8_t* data = JlAlloc( dataSize );
-            if( NULL != data )
+            if( 1 == numTrailingChars )
             {
-                // Process in blocks of 4 characters forming 3 bytes
-                size_t outIndex = 0;
-                for( size_t blockIndex=0; blockIndex<numCompleteBlocks; blockIndex+=1 )
+                // This occurs if there is 1 character in the trailing block. This only represents 6 bits
+                // and therefore not a complete byte, so the data is truncated. So we report this as corrupt
+                jlStatus = JL_STATUS_INVALID_DATA;
+            }
+            else if( 0 == dataSize )
+            {
+                // There is no data, so leave *pData as NULL. An allocation of 0 bytes is allowed to return NULL, so it
+                // would not be possible to tell if one had failed.
+                jlStatus = JL_STATUS_SUCCESS;
+            }
+            else
+            {
+                uint8_t* data = JlAlloc( dataSize );
+                if( NULL != data )
                 {
-                    Decode4Base64ToBytes( Base64String + (blockIndex*4), data + outIndex );
-                    outIndex += 3;
-                }
-
-                if( numExtraBytes > 0 )
-                {
-                    // Process the final partial block
-                    char charBlock[5] = "AAAA";
-                    uint8_t byteBlock[3] = {0};
-                    for( size_t i=0; i<numTrailingChars; i++ )
+                    // Process in blocks of 4 characters forming 3 bytes
+                    size_t outIndex = 0;
+                    for( size_t blockIndex=0; blockIndex<numCompleteBlocks; blockIndex+=1 )
                     {
-                        charBlock[i] = Base64String[ (numCompleteBlocks*4) + i ];
+                        Decode4Base64ToBytes( Base64String + (blockIndex*4), data + outIndex );
+                        outIndex += 3;
                     }
-                    Decode4Base64ToBytes( charBlock, byteBlock );
 
-                    // Now copy out the required number of bytes
-                    for( size_t i=0; i<numExtraBytes; i++ )
+                    if( numExtraBytes > 0 )
                     {
-                        data[outIndex] = byteBlock[i];
-                        outIndex += 1;
-                    }
-                }
-                else if( numTrailingChars > 0 && 0 == numExtraBytes )
-                {
-                    // This occurs if there is 1 character in the trailing block. This only represents 6 bits
-                    // and therefore not a complete byte, so the data is truncated. So we report this as corrupt
-                    jlStatus = JL_STATUS_INVALID_DATA;
-                }
+                        // Process the final partial block
+                        char charBlock[5] = "AAAA";
+                        uint8_t byteBlock[3] = {0};
+                        for( size_t i=0; i<numTrailingChars; i++ )
+                        {
+                            charBlock[i] = Base64String[ (numCompleteBlocks*4) + i ];
+                        }
+                        Decode4Base64ToBytes( charBlock, byteBlock );
 
-                if( JL_STATUS_SUCCESS == jlStatus )
-                {
+                        // Now copy out the required number of bytes
+                        for( size_t i=0; i<numExtraBytes; i++ )
+                        {
+                            data[outIndex] = byteBlock[i];
+                            outIndex += 1;
+                        }
+                    }
+
                     *pData = data;
                     *pDataSize = dataSize;
                 }
                 else
                 {
-                    JlFree( data );
+                    jlStatus = JL_STATUS_OUT_OF_MEMORY;
                 }
-            }
-            else
-            {
-                jlStatus = JL_STATUS_OUT_OF_MEMORY;
             }
         }
     }

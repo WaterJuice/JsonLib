@@ -118,9 +118,9 @@ WJTL_STATUS
     StringStruct theStruct = {{0}};
     char* jsonString = NULL;
 
-    // Check marshalling null strings
+    // Check marshalling null strings. A fixed string can only be empty as it is not a pointer.
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-                                          "{\"fixedStr\":null,\"strPtr\":null}" ) );
+                                          "{\"fixedStr\":\"\",\"strPtr\":null}" ) );
 
     // Check with strings
     strcpy( theStruct.fixedStr, "Hello" );
@@ -132,24 +132,24 @@ WJTL_STATUS
     theStruct.fixedStr[0] = 0;
     theStruct.strPtr = "\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\0xf";
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-        "{\"fixedStr\":null,\"strPtr\":\"\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\"}" ) );
+        "{\"fixedStr\":\"\",\"strPtr\":\"\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\"}" ) );
 
     theStruct.strPtr = "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f";
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-        "{\"fixedStr\":null,\"strPtr\":\"\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017"
+        "{\"fixedStr\":\"\",\"strPtr\":\"\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017"
         "\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\"}" ) );
 
     theStruct.strPtr = "_\"_";
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-                       "{\"fixedStr\":null,\"strPtr\":\"_\\\"_\"}" ) );
+                       "{\"fixedStr\":\"\",\"strPtr\":\"_\\\"_\"}" ) );
 
     theStruct.strPtr = "_\\_";
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-                                          "{\"fixedStr\":null,\"strPtr\":\"_\\\\_\"}" ) );
+                                          "{\"fixedStr\":\"\",\"strPtr\":\"_\\\\_\"}" ) );
 
     theStruct.strPtr = "\xF0\x9F\x98\x81";       // smiley face emoji
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-                                          "{\"fixedStr\":null,\"strPtr\":\"\xF0\x9F\x98\x81\"}" ) );
+                                          "{\"fixedStr\":\"\",\"strPtr\":\"\xF0\x9F\x98\x81\"}" ) );
 
     // Test invalid utf8 values (truncated)
     theStruct.strPtr = "\xF0\x9F\x98Truncated";
@@ -212,7 +212,7 @@ WJTL_STATUS
     theStruct.StrArrayCount = 1;
 
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-                                          "{\"ArrayStrFixed\":[null],\"StrArray\":[null]}" ) );
+                                          "{\"ArrayStrFixed\":[\"\"],\"StrArray\":[\"\"]}" ) );
 
     // Now try regular strings
     theStruct.ArrayStrFixed[0] = "a";

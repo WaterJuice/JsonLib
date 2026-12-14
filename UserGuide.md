@@ -222,12 +222,17 @@ JlMarshallString
 
 Maps a string in a JSON dictionary to an allocated char* field within `STRUCT`
 
+A JSON `null` is represented by a NULL pointer. This is not the same as an empty string, which is a pointer to a string
+of length zero.
+
 JlMarshallStringFixed
 ---------------------
 
     JlMarshallStringFixed( STRUCT, StructStrField, KeyName )
 
 Maps a string in a JSON dictionary to a fixed size char[n] field within `STRUCT`
+
+A JSON `null` will set this to an empty string, as it does not have a pointer that can be NULL.
 
 JlMarshallStringArray
 ---------------------
