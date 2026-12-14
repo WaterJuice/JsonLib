@@ -274,6 +274,18 @@ WJTL_STATUS
 
     JL_ASSERT_SUCCESS( VerifyInvalidString( "\xF0\x9F\x98Truncated" ) );    // utf8 sequence truncated
 
+    // Characters that use more bytes than they need are not valid utf8. These are all a '/', apart from the last one
+    JL_ASSERT_SUCCESS( VerifyInvalidString( "\xC0\xAF" ) );
+    JL_ASSERT_SUCCESS( VerifyInvalidString( "\xE0\x80\xAF" ) );
+    JL_ASSERT_SUCCESS( VerifyInvalidString( "\xF0\x80\x80\xAF" ) );
+    JL_ASSERT_SUCCESS( VerifyInvalidString( "\xC1\xBF" ) );
+
+    // The first characters that need 2, 3, and 4 bytes
+    JL_ASSERT_SUCCESS( VerifyOutputString( "\xC2\x80\xE0\xA0\x80\xF0\x90\x80\x80", "\"\xC2\x80\xE0\xA0\x80\xF0\x90\x80\x80\"", false ) );
+
+    // Except for zero, where this is how it is represented in a zero terminated string
+    JL_ASSERT_SUCCESS( VerifyOutputString( "\xC0\x80", "\"\\u0000\"", false ) );
+
     // Test Json5 handling of single quote in a string when using single quotes for string
     JL_ASSERT_SUCCESS( VerifyOutputString( "it's", "'it\\'s'", true ) );
 

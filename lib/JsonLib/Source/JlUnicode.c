@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "JlUnicode.h"
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -161,8 +162,15 @@ JL_STATUS
 
             if( JL_STATUS_SUCCESS == jlStatus )
             {
+                // A character must not use more bytes than it needs to. The exception is zero as two bytes, as this is
+                // how the library represents it so that it can be in a zero terminated string.
+                bool isTooLong =    ( 2 == numBytesNeeded && unicode < 0x80 && 0 != unicode )
+                                 || ( 3 == numBytesNeeded && unicode < 0x800 )
+                                 || ( 4 == numBytesNeeded && unicode < 0x10000 );
+
                 if(     unicode <= 0x10ffff
-                    &&  (unicode < 0xd800 || unicode > 0xdfff) )
+                    &&  (unicode < 0xd800 || unicode > 0xdfff)
+                    &&  !isTooLong )
                 {
                     // Valid unicode range (We don't allow UTF16 surrogate pairs to appear in the utf8)
                     *pUnicodeValue = unicode;

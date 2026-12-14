@@ -16,6 +16,9 @@
 - An empty string is no longer treated as a `null`. Reading `""` into a `char*` field gives a
   pointer to an empty string, where it used to be NULL. An empty string in a struct is output
   as `""` where it used to be `null`, which includes every `char[n]` field that is empty.
+- A string containing a UTF-8 character that uses more bytes than it needs is now an error
+  when it is output, as that is not valid UTF-8. These were being copied to the output as
+  they were, including with `JL_OUTPUT_FLAGS_ASCII` which is meant to only output ASCII.
 
 ## Fixed
 
