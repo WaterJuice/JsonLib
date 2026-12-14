@@ -89,6 +89,7 @@ JL_STATUS
     JL_STATUS jlStatus;
     bool inSingleLineComment = false;
     bool inMultiLineComment = false;
+    size_t commentIndex = 0;
 
     *pNewStringIndex = StringIndex;
     *pNewType = JL_DATA_TYPE_NONE;
@@ -196,6 +197,7 @@ JL_STATUS
         else if( IsJson5 && '/' == currentChar && '*' == nextChar )
         {
             // Multi line comment
+            commentIndex = i;
             i += 1; // Skip the second character in comment marker
             inMultiLineComment = true;
             continue;
@@ -218,6 +220,16 @@ JL_STATUS
         }
 
         break;
+    }
+
+    if( inMultiLineComment )
+    {
+        // Reached the end of the string without the comment being closed.
+        jlStatus = JL_STATUS_INVALID_DATA;
+        if( NULL != pErrorAtPos )
+        {
+            *pErrorAtPos = commentIndex;
+        }
     }
 
     return jlStatus;
@@ -295,15 +307,15 @@ JL_STATUS
     // We should not be able to detect a new type, this should just scan through white space and comments that
     // may be trailing.
     jlStatus = DetectNewType( String, len, 0, IsJson5, &newIndex, &newType, &errorAtPos );
-    if( JL_STATUS_SUCCESS == jlStatus )
-    {
-        // This is an error as we should not have found a type
-        jlStatus = JL_STATUS_INVALID_DATA;
-    }
-    else
+    if( JL_STATUS_END_OF_DATA == jlStatus )
     {
         // This is good, we should not have found anything
         jlStatus = JL_STATUS_SUCCESS;
+    }
+    else
+    {
+        // This is an error as we should not have found a type, or anything that is not a valid type either
+        jlStatus = JL_STATUS_INVALID_DATA;
     }
 
     return jlStatus;

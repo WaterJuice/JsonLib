@@ -1058,7 +1058,7 @@ WJTL_STATUS
 
     // Verify working
     JL_ASSERT_SUCCESS( JlJsonToStruct(
-        "{ \"inner1\": { \"str1\":\"String1\", \"num1\":100 }, \"inner2\": { \"str2\":\"String2\", \"num2\":200, \"inner\":{\"str1\":\"String111\",\"num1\":111} } } }",
+        "{ \"inner1\": { \"str1\":\"String1\", \"num1\":100 }, \"inner2\": { \"str2\":\"String2\", \"num2\":200, \"inner\":{\"str1\":\"String111\",\"num1\":111} } }",
          marshalOuterStruct, NumElements(marshalOuterStruct), &theStruct, &errorAtPos ) );
     JL_ASSERT( 0 == errorAtPos );
     JL_ASSERT( strcmp( theStruct.Inner1.String1, "String1" ) == 0 );
@@ -1072,13 +1072,13 @@ WJTL_STATUS
 
     // Verify wrong type in a sub dictionary
     JL_ASSERT_STATUS( JlJsonToStruct(
-        "{ \"inner1\": { \"str1\": \"String1\", \"num1\":100 }, \"inner2\": { \"str2\":true, \"num2\":200, \"inner\":{\"str1\":\"String111\",\"num1\":111} } } }",
+        "{ \"inner1\": { \"str1\": \"String1\", \"num1\":100 }, \"inner2\": { \"str2\":true, \"num2\":200, \"inner\":{\"str1\":\"String111\",\"num1\":111} } }",
          marshalOuterStruct, NumElements(marshalOuterStruct), &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
     JL_ASSERT( 66 == errorAtPos );
 
     // Verify wrong type in base
     JL_ASSERT_STATUS( JlJsonToStruct(
-        "{ \"inner1\": { \"str1\": \"String1\", \"num1\":100 }, \"inner2\": 100 } }",
+        "{ \"inner1\": { \"str1\": \"String1\", \"num1\":100 }, \"inner2\": 100 }",
          marshalOuterStruct, NumElements(marshalOuterStruct), &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
     JL_ASSERT( 57 == errorAtPos );
 

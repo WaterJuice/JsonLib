@@ -1,5 +1,11 @@
 # Unreleased
 
+## Changed
+
+- Anything other than white space (or comments in JSON5) after the end of the JSON is now an
+  error. Text such as `{"a":1} xyz` or `[1],` used to be accepted with the end of it ignored,
+  even in strict mode.
+
 ## Fixed
 
 - A single value given for an array field was accepted if it was the same type as the array's

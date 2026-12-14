@@ -1422,6 +1422,49 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestTrailingData
+//
+//  Regression: anything after the root object was ignored, unless it looked like the start of another object. Only
+//  white space is allowed there, or comments for json5.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestTrailingData
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    for( int i=0; i<2; i++ )
+    {
+        bool isJson5 = ( 1 == i );
+
+        // Error position is the end of the root object
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "{\"a\":1} xyz", 7 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "{\"a\":1}}", 7 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "{\"a\":1} {\"b\":2}", 7 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "[1],", 3 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "\"a\"b", 3 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "1 x", 1 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "truex", 4 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "nullx", 4 ) );
+
+        JL_ASSERT_SUCCESS( VerifyJsonNotString( isJson5, "[1] \r\n\t " ) );
+    }
+
+    // Comments are only allowed for json5, and must be closed
+    JL_ASSERT_SUCCESS( VerifyJsonNotString( true, "[1] // Comment" ) );
+    JL_ASSERT_SUCCESS( VerifyJsonNotString( true, "[1] /* Comment */ " ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "[1] /* Comment", 3 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "[1] /* Comment */ x", 3 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( false, "[1] // Comment", 3 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( false, "[1] /* Comment */", 3 ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1454,4 +1497,5 @@ void
     WjTestLib_AddTest( TestWhiteSpace_Json5, "White Space (Json5)" );
     WjTestLib_AddTest( TestComments, "Comments (Json5)" );
     WjTestLib_AddTest( TestRepeatedKeys, "Repeated keys" );
+    WjTestLib_AddTest( TestTrailingData, "Trailing data" );
 }
