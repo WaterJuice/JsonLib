@@ -204,6 +204,11 @@ main
 
             // Unmarshall the JSON into the structure.
             jlStatus = JlJsonToStruct( inputJsonString, marshalSampleConfigStruct, marshalSampleConfigStructCount, &myConfig, &errorAtPos );
+
+            // The structure has its own copy of everything, so the JSON is no longer needed.
+            free( inputJsonString );
+            inputJsonString = NULL;
+
             if( JL_STATUS_SUCCESS == jlStatus )
             {
                 // Increment the run count
@@ -225,10 +230,22 @@ main
         else
         {
             // No Json file, so create new struct
-            myConfig.Name = JlAlloc( 32 );
-            strcpy( myConfig.Name, "Example Json File" );
             myConfig.NumRuns = 1;
             success = true;
+        }
+
+        if( success && NULL == myConfig.Name )
+        {
+            // Either this is a new file, or there was no name in the JSON. Items that are not in the JSON are left as
+            // they were in the structure, which is NULL here. This has to be allocated as it will be deallocated with
+            // the rest of the structure.
+            myConfig.Name = JlStrDup( "Example Json File" );
+            success = NULL != myConfig.Name;
+            if( !success )
+            {
+                printf( "Out of memory\n" );
+                result = 6;
+            }
         }
 
         if( success )

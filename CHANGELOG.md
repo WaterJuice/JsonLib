@@ -92,6 +92,8 @@
 - `JsonRewrite` did not accept the same option being used twice in a row.
 - `JsonRewrite` and `JsonLibSample` did not report an error if the output could not be
   written, for example because the disk was full.
+- `JsonLibSample` used a NULL pointer as a string if there was no name in the file, and did
+  not free the memory that it read the file into.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
