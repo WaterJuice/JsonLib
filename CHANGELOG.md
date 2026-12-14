@@ -89,6 +89,7 @@
   `JsonRewrite` can read from a pipe such as `/dev/stdin`.
 - `JsonLibSample` replaced an existing file with a new one if it could not read it. It now
   only creates a new file when there isn't one there.
+- `JsonRewrite` did not accept the same option being used twice in a row.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

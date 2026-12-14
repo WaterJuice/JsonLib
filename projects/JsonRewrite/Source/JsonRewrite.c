@@ -57,6 +57,7 @@ bool
                 (*pArgV)[x] = (*pArgV)[x+1];
             }
             *pArgC -= 1;
+            i -= 1;     // There is now a different item here, so this one needs to be looked at again
         }
     }
 
