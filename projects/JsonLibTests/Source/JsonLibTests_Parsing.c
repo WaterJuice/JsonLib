@@ -184,10 +184,16 @@ WJTL_STATUS
     }
 
     // Test invalid escapes
-    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\a6789\"", 5 ) );
-    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\x11 6789\"", 5 ) );
-    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\Ud83d\\Ude01\"", 5 ) );    // uppercase \U
-    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\Ud83d\\ude01\"", 5 ) );    // uppercase \U
+    if( !IsJson5 )
+    {
+        // These are all valid in json5. See TestJson5Strings
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\a6789\"", 5 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\x11 6789\"", 5 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\v\"", 5 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\0\"", 5 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\Ud83d\\Ude01\"", 5 ) );    // uppercase \U
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"Tab\tString\"", 4 ) );
+    }
     JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\ud83dXX\"", 5 ) ); // Too short for second surrogate
     JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\ud83dXXXXXXX\"", 5 ) ); // Missing second surrogate
     JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\ud83d\\ud83dXX\"", 5 ) ); // Second surrogate not low
@@ -1599,6 +1605,63 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestJson5Strings
+//
+//  Regression: several things that json5 allows in a string were rejected. It allows any character to be escaped,
+//  other than the digits 1 to 9, and has some extra escape sequences. It also allows control characters that are
+//  not escaped, other than new lines.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestJson5Strings
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    // Escape sequences. The character zero is represented as C0 80, the same as it is for \u0000
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'\\x41\\x7a\\x7A'", "Azz" ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'caf\\xe9\\xFF'", "caf\xC3\xA9\xC3\xBF" ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'\\v\\x00\\0\\0a'", "\v\xC0\x80\xC0\x80\xC0\x80" "a" ) );
+
+    // Any other character is just that character
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'1234\\a6789'", "1234a6789" ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'\\A\\C\\/\\D\\C\\ \\''", "AC/DC '" ) );
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'1234\\Ud83d\\Ude01'", "1234Ud83dUde01" ) );    // uppercase \U
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'\\\xC3\xA9'", "\xC3\xA9" ) );
+
+    // Control characters
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'Tab\tString\x01\\\t'", "Tab\tString\x01\t" ) );
+
+    // Escaped new lines are removed, which includes the line and paragraph separators
+    JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( true, "'a\\\nb\\\r\nc\\\rd\\\xE2\x80\xA8" "e\\\xE2\x80\xA9" "f'", "abcdef" ) );
+
+    // Not valid in json5 either
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\1'", 5 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\9'", 5 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\01'", 5 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\x'", 5 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\x4'", 5 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\x4g'", 5 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\xg4'", 5 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'1234\\Ud83d\\ude01'", 11 ) );     // Second one is half of a pair
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'New\nLine'", 4 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "'New\rLine'", 4 ) );
+
+    // It is the same for a key when it is in quotes
+    JlDataObject* dictionaryObject = NULL;
+    JlDataObject* object = NULL;
+    JL_ASSERT_SUCCESS( JlParseJson( "{'\\x41\\v\\q\\\nz\t':1}", &dictionaryObject, NULL ) );
+    JL_ASSERT_SUCCESS( JlGetObjectFromDictionaryByKey( dictionaryObject, "A\vqz\t", &object ) );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &dictionaryObject ) );
+    JL_ASSERT_STATUS( JlParseJsonEx( "{\"\\x41\":1}", false, &dictionaryObject, NULL ), JL_STATUS_INVALID_DATA );
+    JL_ASSERT_NULL( dictionaryObject );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1634,4 +1697,5 @@ void
     WjTestLib_AddTest( TestTrailingData, "Trailing data" );
     WjTestLib_AddTest( TestMisspeltNull, "Misspelt null" );
     WjTestLib_AddTest( TestNumberGrammar, "Number grammar" );
+    WjTestLib_AddTest( TestJson5Strings, "Json5 strings" );
 }

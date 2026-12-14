@@ -461,7 +461,8 @@ JL_STATUS
 //  Parses the String as a string type in json. Returns a JlDataObject containing the string. *pAmountProcessed will
 //  be set with the amount of the string consumed by the parse function (including end quote).
 //  If IsBareWord then this is treated as a Json5 bare key name.
-//  If AllowNewLines is true then New line characters are allowed directly within the (non bareword) string (Json5)
+//  If IsJson5 is true then a (non bareword) string can have everything in it that json5 allows. These are escaped new
+//  lines, any character being escaped, and control characters.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
@@ -470,7 +471,7 @@ JL_STATUS
         char const*         String,
         size_t              StringLength,
         bool                IsBareWord,
-        bool                AllowNewLines,
+        bool                IsJson5,
         size_t*             pAmountProcessed,
         char**              pProcessedString
     )
@@ -521,7 +522,7 @@ JL_STATUS
                 // Skip next character
                 i += 1;
                 strLength += 1;
-                if( AllowNewLines )
+                if( IsJson5 )
                 {
                     // Check if we are escaping a crlf sequence
                     if( '\r' == String[i] && '\n' == String[i+1] )
@@ -537,10 +538,11 @@ JL_STATUS
                 jlStatus = JL_STATUS_SUCCESS;
                 break;
             }
-            else if( (uint8_t)String[i] < 32 )
+            else if(    (uint8_t)String[i] < 32
+                     && !( IsJson5 && '\n' != String[i] && '\r' != String[i] ) )
             {
-                // Control chars not allowed. The cast is needed because char can be signed, and then the bytes of a non
-                // ASCII character are negative.
+                // Control chars not allowed, other than in json5 where it is only new lines. The cast is needed because
+                // char can be signed, and then the bytes of a non ASCII character are negative.
                 jlStatus = JL_STATUS_INVALID_DATA;
                 *pAmountProcessed = i;
                 break;
@@ -629,7 +631,7 @@ JL_STATUS
                             break;
                         }
                     }
-                    else if( AllowNewLines && ( '\r' == nextChar || '\n' == nextChar ) )
+                    else if( IsJson5 && ( '\r' == nextChar || '\n' == nextChar ) )
                     {
                         // Escaped new lines are allowed, they get discarded
                         if( '\r' == nextChar && '\n' == nextNextChar )
@@ -637,6 +639,55 @@ JL_STATUS
                             // the Windows CR/LF was escaped without a separate escape for the \n
                             i += 1;  // skip the extra one
                         }
+                    }
+                    else if(    IsJson5 && !IsBareWord
+                             && '\xe2' == nextChar && '\x80' == nextNextChar
+                             && ( '\xa8' == String[i+3] || '\xa9' == String[i+3] ) )
+                    {
+                        // Line separator and paragraph separator are also new lines, and are three bytes long
+                        i += 2;  // skip the extra two
+                    }
+                    else if( IsJson5 && !IsBareWord && 'v' == nextChar )
+                    {
+                        processedString[strPos] = '\v';
+                        strPos += 1;
+                    }
+                    else if( IsJson5 && !IsBareWord && ( '0' == nextChar || 'x' == nextChar ) )
+                    {
+                        // A character as two hex digits, or the character zero which can't have another digit after it
+                        uint32_t value = 0;
+                        size_t numUtf8Bytes = 0;
+
+                        if( 'x' == nextChar )
+                        {
+                            jlStatus = VerifyHexString( String+i+2, 2 );
+                        }
+                        else if( nextNextChar >= '0' && nextNextChar <= '9' )
+                        {
+                            jlStatus = JL_STATUS_INVALID_DATA;
+                        }
+
+                        if( JL_STATUS_SUCCESS == jlStatus )
+                        {
+                            if( 'x' == nextChar )
+                            {
+                                sscanf( String+i+2, "%2x", &value );
+                                i += 2;  // skip the digits
+                            }
+                            jlStatus = JlUnicodeValueToUtf8( value, processedString+strPos, &numUtf8Bytes );
+                            strPos += numUtf8Bytes;
+                        }
+                        if( JL_STATUS_SUCCESS != jlStatus )
+                        {
+                            *pAmountProcessed = i;
+                            break;
+                        }
+                    }
+                    else if( IsJson5 && !IsBareWord && !( nextChar >= '1' && nextChar <= '9' ) )
+                    {
+                        // Any other character is itself.
+                        processedString[strPos] = nextChar;
+                        strPos += 1;
                     }
                     else
                     {
@@ -1222,7 +1273,7 @@ JL_STATUS
         Params->JsonString + Params->StringIndex,
         Params->JsonStringLength - Params->StringIndex,
         IsBareWord,
-        false,
+        Params->IsJson5,
         &amountProcessed,
         &Params->Stack[Params->StackIndex].CurrentKeyName );
     if( JL_STATUS_SUCCESS == jlStatus )

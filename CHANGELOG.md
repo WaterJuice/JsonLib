@@ -48,6 +48,9 @@
 - `JlGetObjectNumberU64` failed with `JL_STATUS_VALUE_OUT_OF_RANGE` for a positive number if
   it had been set as a signed one.
 - `-0` could not be unmarshalled into an integer.
+- Parsing JSON5 strings now accepts everything that it allows in one. It rejected `\xHH`,
+  `\v`, and `\0`, any other character being escaped, control characters such as a tab, and
+  new lines being escaped in a key.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
