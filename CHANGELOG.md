@@ -47,6 +47,7 @@
 - Infinity and NaN could be unmarshalled into a `double` but not a `float`.
 - `JlGetObjectNumberU64` failed with `JL_STATUS_VALUE_OUT_OF_RANGE` for a positive number if
   it had been set as a signed one.
+- `-0` could not be unmarshalled into an integer.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

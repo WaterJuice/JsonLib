@@ -332,7 +332,18 @@ JL_STATUS
         jlStatus = JlGetObjectNumberS64( NumberObject, &numS64 );
         if( JL_STATUS_SUCCESS == jlStatus )
         {
-            sprintf( numString, "%"PRId64, numS64 );
+            // Zero can be negative, but an integer can not show that so it has to be read as a float to find out.
+            double numF64 = 0.0;
+            if(     0 == numS64
+                &&  JL_STATUS_SUCCESS == JlGetObjectNumberF64( NumberObject, &numF64 )
+                &&  signbit( numF64 ) )
+            {
+                strcpy( numString, "-0" );
+            }
+            else
+            {
+                sprintf( numString, "%"PRId64, numS64 );
+            }
         }
     }
     else if( JL_NUM_TYPE_FLOAT == numType )

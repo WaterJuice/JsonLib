@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <float.h>
 #include <locale.h>
+#include <math.h>
 #include "JsonLib.h"
 #include "JsonLibTests.h"
 
@@ -806,6 +807,67 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestNegativeZero
+//
+//  Regression: -0 is a valid integer in json but could not be unmarshalled into one, as it was stored as a float.
+//  It still needs to keep its sign when used as a float.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestNegativeZero
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct
+    {
+        int8_t      s8;
+        int64_t     s64;
+        uint16_t    u16;
+        float       f32;
+        double      f64;
+    } NumberStruct;
+
+    JlMarshallElement map[] = {
+        JlMarshallSigned( NumberStruct, s8, "s8" ),
+        JlMarshallSigned( NumberStruct, s64, "s64" ),
+        JlMarshallUnsigned( NumberStruct, u16, "u16" ),
+        JlMarshallFloat( NumberStruct, f32, "f32" ),
+        JlMarshallFloat( NumberStruct, f64, "f64" ),
+    };
+
+    NumberStruct theStruct = { 1, 1, 1, 1.0f, 1.0 };
+    JL_ASSERT_SUCCESS( JlJsonToStruct( "{\"s8\":-0,\"s64\":-0,\"u16\":-0,\"f32\":-0,\"f64\":-0}", map, NumElements(map), &theStruct, NULL ) );
+    JL_ASSERT( 0 == theStruct.s8 );
+    JL_ASSERT( 0 == theStruct.s64 );
+    JL_ASSERT( 0 == theStruct.u16 );
+    JL_ASSERT( 0.0f == theStruct.f32 && signbit( theStruct.f32 ) );
+    JL_ASSERT( 0.0 == theStruct.f64 && signbit( theStruct.f64 ) );
+
+    // Floats keep the sign when output, and can still be read back
+    char* output = NULL;
+    JL_ASSERT_SUCCESS( JlStructToJson( &theStruct, map, NumElements(map), false, &output ) );
+    JL_ASSERT( 0 == strcmp( output, "{\"s8\":0,\"s64\":0,\"u16\":0,\"f32\":-0,\"f64\":-0}" ) );
+    JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &output ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "[0,-0,0.0,-0.0]", JL_OUTPUT_FLAGS_NONE, "[0,-0,0,-0]" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( true, "[+0,-0x0]", JL_OUTPUT_FLAGS_NONE, "[0,-0]" ) );
+
+    // Setting the same object to something else must not leave it as negative
+    JlDataObject* object = NULL;
+    double f64 = 1.0;
+    JL_ASSERT_SUCCESS( JlParseJson( "-0", &object, NULL ) );
+    JL_ASSERT( JL_NUM_TYPE_SIGNED == JlGetObjectNumberType( object ) );
+    JL_ASSERT_SUCCESS( JlSetObjectNumberS64( object, 0 ) );
+    JL_ASSERT_SUCCESS( JlGetObjectNumberF64( object, &f64 ) );
+    JL_ASSERT( 0.0 == f64 && !signbit( f64 ) );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -829,4 +891,5 @@ void
     WjTestLib_AddTest( TestEmptyKey, "EmptyKey" );
     WjTestLib_AddTest( TestLocale, "Locale" );
     WjTestLib_AddTest( TestInfinityAndNan, "InfinityAndNan" );
+    WjTestLib_AddTest( TestNegativeZero, "NegativeZero" );
 }

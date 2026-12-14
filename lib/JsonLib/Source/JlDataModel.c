@@ -57,7 +57,8 @@ struct JlNumber
         // JL_NUM_TYPE_FLOAT
         double      f64;
     };
-    bool            IsHex;      // Only relevant when Type is JL_NUM_TYPE_UNSIGNED
+    bool            IsHex;              // Only relevant when Type is JL_NUM_TYPE_UNSIGNED
+    bool            IsNegativeZero;     // Only relevant when Type is JL_NUM_TYPE_SIGNED and s64 is 0
 };
 
 struct JlListItem
@@ -314,6 +315,29 @@ bool
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  SetNumberNegativeZero
+//
+//  Sets the value of a number object to -0. In json this is an integer, so it is stored as one. An integer can not
+//  be a negative zero but a float can be, so this remembers the sign for if it gets used as one.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JL_STATUS
+    SetNumberNegativeZero
+    (
+        JlDataObject*   NumberObject
+    )
+{
+    JL_STATUS jlStatus = JlSetObjectNumberS64( NumberObject, 0 );
+
+    if( JL_STATUS_SUCCESS == jlStatus )
+    {
+        NumberObject->Number.IsNegativeZero = true;
+    }
+
+    return jlStatus;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  SetNumberFromHexString
 //
 //  Sets the value of a number object from a string that starts with 0x. If IsNegative is true then the number is
@@ -342,6 +366,10 @@ JL_STATUS
     else if( !IsNegative )
     {
         jlStatus = JlSetObjectNumberHex( NumberObject, u64 );
+    }
+    else if( 0 == u64 )
+    {
+        jlStatus = SetNumberNegativeZero( NumberObject );
     }
     else if( u64 <= (uint64_t)INT64_MAX )
     {
@@ -379,8 +407,14 @@ JL_STATUS
     uint64_t u64 = 0;
     int64_t s64 = 0;
 
+    if( strcmp( DecimalString, "-0" ) == 0 )
+    {
+        jlStatus = SetNumberNegativeZero( NumberObject );
+    }
+
     // Try to convert the number as u64 first
-    if( 1 == sscanf( DecimalString, "%"PRIu64"", &u64 ) )
+    if(     JL_STATUS_SUCCESS != jlStatus
+        &&  1 == sscanf( DecimalString, "%"PRIu64"", &u64 ) )
     {
         sprintf( newString, "%"PRIu64"", u64 );
         if( strcmp( DecimalString, newString ) == 0 )
@@ -647,6 +681,7 @@ JL_STATUS
         {
             NumberObject->Number.Type = JL_NUM_TYPE_SIGNED;
             NumberObject->Number.s64 = NumberS64;
+            NumberObject->Number.IsNegativeZero = false;
             jlStatus = JL_STATUS_SUCCESS;
         }
         else
@@ -1171,7 +1206,7 @@ JL_STATUS
             &&  JL_NUM_TYPE_SIGNED == NumberObject->Number.Type )
         {
             // Convert from int64_t to double. Precision may be lost.
-            *pNumberF64 = (double)(NumberObject->Number.s64);
+            *pNumberF64 = NumberObject->Number.IsNegativeZero ? -0.0 : (double)(NumberObject->Number.s64);
             jlStatus = JL_STATUS_SUCCESS;
         }
         else
