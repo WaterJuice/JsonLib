@@ -84,6 +84,11 @@
   its root.
 - JSON that was nested 63 or 64 levels deep could be parsed but not output. The limit for
   both is now `MAX_JSON_DEPTH` (64).
+- `JsonRewrite` and `JsonLibSample` could not read files of 2 GB or more. Some sizes failed,
+  and others only read part of the file with no error. They now read files of any size, and
+  `JsonRewrite` can read from a pipe such as `/dev/stdin`.
+- `JsonLibSample` replaced an existing file with a new one if it could not read it. It now
+  only creates a new file when there isn't one there.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

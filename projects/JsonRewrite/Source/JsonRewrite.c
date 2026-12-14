@@ -12,6 +12,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "JsonLib.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -66,7 +67,8 @@ bool
 //  ReadFileIntoMemory
 //
 //  Reads an entire text file into memory. Allocates the space for it. This will be read as a string and zero
-//  terminated.
+//  terminated. An empty file is read as an empty string. The size of the file does not need to be known first, so
+//  this also works for something like a pipe.
 //  Returns true if success.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
@@ -77,55 +79,61 @@ bool
         char**          pStringData                 // [out]
     )
 {
-    bool success;
+    bool success = false;
 
     *pStringData = NULL;
 
     FILE* file = fopen( Filename, "rt" );
     if( NULL != file )
     {
-        fseek( file, 0, SEEK_END );
-        int fileLen = ftell( file );
-        fseek( file, 0, SEEK_SET );
+        char* buffer = NULL;
+        size_t bufferSize = 0;
+        size_t amountRead = 0;
 
-        if( fileLen > 0 )
+        success = true;
+        while( success && !feof( file ) )
         {
-            // allocate buffer
-            char* buffer = malloc( fileLen + 1 );
-            if( NULL != buffer )
+            // Make sure there is room to read something and then zero terminate it
+            if( bufferSize - amountRead < 2 )
             {
-                int amount;
-                amount = (int)fread( buffer, 1, fileLen, file );
-
-                if( amount <= fileLen && amount > 0 )
+                size_t newSize = 0 == bufferSize ? 16*1024 : bufferSize * 2;
+                char* newBuffer = newSize > bufferSize ? realloc( buffer, newSize ) : NULL;
+                if( NULL != newBuffer )
                 {
-                    buffer[amount] = 0;     // zero terminate
-                    *pStringData = buffer;
-                    success = true;
+                    buffer = newBuffer;
+                    bufferSize = newSize;
                 }
                 else
                 {
-                    // Failed to read file
+                    // Out of memory
                     success = false;
                 }
             }
-            else
+
+            if( success )
             {
-                // Out of memory
-                success = false;
+                amountRead += fread( buffer + amountRead, 1, bufferSize - amountRead - 1, file );
+                success = !ferror( file );
             }
         }
-        else
+
+        if( success && NULL != memchr( buffer, 0, amountRead ) )
         {
-            // Failed to get file length
+            // This is not a text file. If it was used as a string then everything after the zero would be ignored.
             success = false;
         }
 
+        if( success )
+        {
+            buffer[amountRead] = 0;     // zero terminate
+            *pStringData = buffer;
+        }
+        else
+        {
+            free( buffer );
+        }
+
         fclose( file );
-    }
-    else
-    {
-        success = false;
     }
 
     return success;

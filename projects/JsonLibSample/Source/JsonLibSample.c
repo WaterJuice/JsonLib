@@ -10,8 +10,10 @@
 //  IMPORTS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "JsonLib.h"
 #include "../Source/JlMemory.h"
 
@@ -23,66 +25,76 @@
 //  ReadFileIntoMemory
 //
 //  Reads an entire text file into memory. Allocates the space for it. This will be read as a string and zero
-//  terminated.
-//  Returns true if success.
+//  terminated. An empty file is read as an empty string. The size of the file does not need to be known first, so
+//  this also works for something like a pipe.
+//  Returns true if success. If it fails then *pIsMissing is set to true if that is because there is no such file.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 bool
     ReadFileIntoMemory
     (
         char const*     Filename,                   // [in]
-        char**          pStringData                 // [out]
+        char**          pStringData,                // [out]
+        bool*           pIsMissing                  // [out]
     )
 {
-    bool success;
+    bool success = false;
 
     *pStringData = NULL;
 
+    errno = 0;
     FILE* file = fopen( Filename, "rt" );
+    *pIsMissing = NULL == file && ENOENT == errno;
     if( NULL != file )
     {
-        fseek( file, 0, SEEK_END );
-        int fileLen = ftell( file );
-        fseek( file, 0, SEEK_SET );
+        char* buffer = NULL;
+        size_t bufferSize = 0;
+        size_t amountRead = 0;
 
-        if( fileLen > 0 )
+        success = true;
+        while( success && !feof( file ) )
         {
-            // allocate buffer
-            char* buffer = malloc( fileLen + 1 );
-            if( NULL != buffer )
+            // Make sure there is room to read something and then zero terminate it
+            if( bufferSize - amountRead < 2 )
             {
-                int amount;
-                amount = (int)fread( buffer, 1, fileLen, file );
-
-                if( amount <= fileLen && amount > 0 )
+                size_t newSize = 0 == bufferSize ? 16*1024 : bufferSize * 2;
+                char* newBuffer = newSize > bufferSize ? realloc( buffer, newSize ) : NULL;
+                if( NULL != newBuffer )
                 {
-                    buffer[amount] = 0;     // zero terminate
-                    *pStringData = buffer;
-                    success = true;
+                    buffer = newBuffer;
+                    bufferSize = newSize;
                 }
                 else
                 {
-                    // Failed to read file
+                    // Out of memory
                     success = false;
                 }
             }
-            else
+
+            if( success )
             {
-                // Out of memory
-                success = false;
+                amountRead += fread( buffer + amountRead, 1, bufferSize - amountRead - 1, file );
+                success = !ferror( file );
             }
         }
-        else
+
+        if( success && NULL != memchr( buffer, 0, amountRead ) )
         {
-            // Failed to get file length
+            // This is not a text file. If it was used as a string then everything after the zero would be ignored.
             success = false;
         }
 
+        if( success )
+        {
+            buffer[amountRead] = 0;     // zero terminate
+            *pStringData = buffer;
+        }
+        else
+        {
+            free( buffer );
+        }
+
         fclose( file );
-    }
-    else
-    {
-        success = false;
     }
 
     return success;
@@ -177,11 +189,12 @@ main
     {
         char const* inputFilename = ArgV[1];
         bool success;
+        bool isMissing = false;
         char* inputJsonString = NULL;
         JL_STATUS jlStatus;
         size_t errorAtPos = 0;
 
-        success = ReadFileIntoMemory( inputFilename, &inputJsonString );
+        success = ReadFileIntoMemory( inputFilename, &inputJsonString, &isMissing );
         if( success )
         {
 
@@ -198,6 +211,12 @@ main
                 result = 3;
                 success = false;
             }
+        }
+        else if( !isMissing )
+        {
+            // There is a file but it can't be read. Don't go any further as that would replace it.
+            printf( "Failed to read file: %s\n", inputFilename );
+            result = 2;
         }
         else
         {
