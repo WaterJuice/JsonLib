@@ -36,6 +36,10 @@
     #define isnan _isnan
 #endif
 
+// Number of items in the process stack. This is 2 more than the maximum depth because we don't use the first element
+// and we need an extra one to contain the items in the deepest list or dictionary. The parser has the same.
+#define PROCESS_STACK_SIZE      ( MAX_JSON_DEPTH + 2 )
+
 // All of the flags that cause the output to be json5
 #define ALL_J5_OUTPUT_FLAGS     (   JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS \
                                   | JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES     \
@@ -84,15 +88,9 @@ JL_STATUS
         if( JlBufferGetDataSize( JsonBuffer ) > 0 )
         {
             jlStatus = JlBufferAdd( JsonBuffer, "\n", 1 );
-            if( JL_STATUS_SUCCESS == jlStatus )
+            for( uint32_t i=1; i<Depth && JL_STATUS_SUCCESS==jlStatus; i++ )
             {
-                char indentString [MAX_JSON_DEPTH*4];
-                memset( indentString, ' ', sizeof(indentString) );
-
-                if( Depth > 1 )
-                {
-                    jlStatus = JlBufferAdd( JsonBuffer, indentString, (Depth-1)*4 );
-                }
+                jlStatus = JlBufferAdd( JsonBuffer, "    ", 4 );
             }
         }
         else
@@ -530,7 +528,7 @@ JL_STATUS
         // Add next list item to stack
         JlDataObject* nextObject = NULL;
         jlStatus = JlGetObjectListNextItem( currentItem->Object, &nextObject, &currentItem->ListEnumerator );
-        if( JL_STATUS_SUCCESS == jlStatus  &&  *pStackDepth + 1 >= MAX_JSON_DEPTH )
+        if( JL_STATUS_SUCCESS == jlStatus  &&  *pStackDepth + 1 >= PROCESS_STACK_SIZE )
         {
             // The object tree is nested deeper than the fixed process stack can hold.
             jlStatus = JL_STATUS_JSON_NESTING_TOO_DEEP;
@@ -782,7 +780,7 @@ JL_STATUS
         JlDataObject* nextObject = NULL;
         char const* nextObjectKey = NULL;
         jlStatus = JlGetObjectDictionaryNextItem( currentItem->Object, &nextObject, &nextObjectKey, &currentItem->DictionaryEnumerator );
-        if( JL_STATUS_SUCCESS == jlStatus  &&  *pStackDepth + 1 >= MAX_JSON_DEPTH )
+        if( JL_STATUS_SUCCESS == jlStatus  &&  *pStackDepth + 1 >= PROCESS_STACK_SIZE )
         {
             // The object tree is nested deeper than the fixed process stack can hold.
             jlStatus = JL_STATUS_JSON_NESTING_TOO_DEEP;
@@ -945,7 +943,7 @@ JL_STATUS
         JlBuffer* flexiBuffer = JlBufferCreate( );
         if( NULL != flexiBuffer )
         {
-            ProcessStack* stack = JlAlloc( sizeof(ProcessStack) * MAX_JSON_DEPTH );
+            ProcessStack* stack = JlAlloc( sizeof(ProcessStack) * PROCESS_STACK_SIZE );
             if( NULL != stack )
             {
                 // Place object on stack in position 1. Note we do not use stack[0] to store anything as we

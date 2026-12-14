@@ -939,6 +939,62 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestMaximumDepth
+//
+//  Regression: json nested to the maximum depth could be parsed, but the result could not be output as that had a
+//  limit which was two levels lower.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestMaximumDepth
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    // Goes one over the maximum. Whatever can be parsed must also be able to be output, with any formatting.
+    for( int depth=MAX_JSON_DEPTH-2; depth<=MAX_JSON_DEPTH+1; depth++ )
+    {
+        // With a value in the middle, with an empty list, and with nested dictionaries
+        for( int type=0; type<3; type++ )
+        {
+            char json [ (MAX_JSON_DEPTH+1) * 6 + 2 ] = "";
+            char const* const opening = 2 == type ? "{\"a\":" : "[";
+            for( int i=0; i<depth; i++ ) { strcat( json, opening ); }
+            if( 1 != type ) { strcat( json, "1" ); }
+            for( int i=0; i<depth; i++ ) { strcat( json, 2 == type ? "}" : "]" ); }
+
+            JlDataObject* object = NULL;
+            JL_STATUS jlStatus = JlParseJsonEx( json, false, &object, NULL );
+            JL_ASSERT( depth > MAX_JSON_DEPTH || JL_STATUS_SUCCESS == jlStatus );
+            if( JL_STATUS_SUCCESS == jlStatus )
+            {
+                char* output = NULL;
+                JL_ASSERT_SUCCESS( JlOutputJson( object, false, &output ) );
+                JL_ASSERT( NULL != output && 0 == strcmp( output, json ) );
+                JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &output ) );
+
+                JL_ASSERT_SUCCESS( JlOutputJson( object, true, &output ) );
+                JlDataObject* readBack = NULL;
+                JL_ASSERT_SUCCESS( JlParseJsonEx( output, false, &readBack, NULL ) );
+                JL_ASSERT_SUCCESS( JlFreeObjectTree( &readBack ) );
+                JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &output ) );
+
+                JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+            }
+            else
+            {
+                JL_ASSERT( JL_STATUS_JSON_NESTING_TOO_DEEP == jlStatus );
+                JL_ASSERT_NULL( object );
+            }
+        }
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -964,4 +1020,5 @@ void
     WjTestLib_AddTest( TestInfinityAndNan, "InfinityAndNan" );
     WjTestLib_AddTest( TestNegativeZero, "NegativeZero" );
     WjTestLib_AddTest( TestEmptyStrings, "EmptyStrings" );
+    WjTestLib_AddTest( TestMaximumDepth, "MaximumDepth" );
 }

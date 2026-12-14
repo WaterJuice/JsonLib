@@ -76,6 +76,8 @@
   items than will fit.
 - The error position was always 0 when unmarshalling JSON that does not have a dictionary as
   its root.
+- JSON that was nested 63 or 64 levels deep could be parsed but not output. The limit for
+  both is now `MAX_JSON_DEPTH` (64).
 
 # JsonLib - 1.1.0 - 2026-07-12
 
