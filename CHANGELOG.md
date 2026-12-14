@@ -59,6 +59,8 @@
   new lines being escaped in a key.
 - Decoding Base64 that contains no data reported that it was out of memory if the memory
   allocator returns NULL for an allocation of 0 bytes. No allocation is made for this now.
+- A `JlMarshallBinary` field was output as `null` if its size was the first field in the
+  struct.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

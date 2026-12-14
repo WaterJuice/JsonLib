@@ -707,6 +707,43 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestMarshallBinarySizeFirst
+//
+//  Regression: a binary field was output as null if its size was the first field in the struct.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestMarshallBinarySizeFirst
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct
+    {
+        size_t      Size;
+        void*       Data;
+        uint8_t     FixedData [5];
+    } TestStruct;
+
+    JlMarshallElement marshalTestStruct[] = {
+        JlMarshallBinary( TestStruct, Data, Size, "data" ),
+        JlMarshallBinaryFixed( TestStruct, FixedData, "fixed" ),
+    };
+
+    TestStruct theStruct = { 5, "hello", { 'w', 'o', 'r', 'l', 'd' } };
+    JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalTestStruct, NumElements(marshalTestStruct),
+                                          "{\"data\":\"aGVsbG8\",\"fixed\":\"d29ybGQ\"}" ) );
+
+    theStruct.Size = 0;
+    JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalTestStruct, NumElements(marshalTestStruct),
+                                          "{\"data\":null,\"fixed\":\"d29ybGQ\"}" ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -731,4 +768,5 @@ void
     WjTestLib_AddTest( TestMarshallStructs, "Structs" );
     WjTestLib_AddTest( TestMarshallArrayStructs, "ArrayStructs" );
     WjTestLib_AddTest( TestMarshallBinary, "BinaryData" );
+    WjTestLib_AddTest( TestMarshallBinarySizeFirst, "BinarySizeFirst" );
 }

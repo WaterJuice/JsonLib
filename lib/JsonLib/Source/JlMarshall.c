@@ -595,8 +595,9 @@ JL_STATUS
             if( currentItem->IsBase64 )
             {
                 size_t sizeValue = 0;
-                if( currentItem->CountFieldOffset )
+                if( 0 == currentItem->FieldSize )
                 {
+                    // Data is allocated, so it has a size field. Note that can be at any offset, including 0.
                     void const* sizeFieldPtr = ((uint8_t*)Structure) + currentItem->CountFieldOffset;
                     sizeValue = JlMemoryReadCountValue( sizeFieldPtr, currentItem->CountFieldSize );
                 }
