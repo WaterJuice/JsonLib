@@ -1518,7 +1518,7 @@ JL_NUM_TYPE
 //
 //  Returns true if the object is a number and is set as hex, otherwise false.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-JL_NUM_TYPE
+bool
     JlIsObjectNumberHex
     (
         JlDataObject const*     NumberObject

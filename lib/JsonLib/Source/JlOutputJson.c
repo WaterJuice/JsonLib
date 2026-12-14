@@ -652,7 +652,7 @@ JL_STATUS
 //  Returns true if the KeyName can be used as a bare keyword. An empty string can not be.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
-JL_STATUS
+bool
     CanKeyNameBeBare
     (
         char const*             KeyName

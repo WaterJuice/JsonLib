@@ -25,6 +25,8 @@
 - Parsing a dictionary with a large number of keys is much faster. Each key was compared with
   all of the ones before it to check that it was not repeated, so less than 1 MB of JSON
   could take many seconds to parse. Finding and removing items by key is faster as well.
+- `JlIsObjectNumberHex` now returns a `bool`. It was declared as returning `JL_NUM_TYPE`,
+  although the value was always true or false.
 
 ## Fixed
 
