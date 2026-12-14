@@ -499,7 +499,7 @@ JL_STATUS
         JlDataObject**              pNewListObject
     )
 {
-    JL_STATUS jlStatus;
+    JL_STATUS jlStatus = JL_STATUS_SUCCESS;
     void const* arrayStart = NULL;
 
     if( 0 == Description->ArrayFieldSize )
@@ -511,9 +511,19 @@ JL_STATUS
     {
         // Array is a fixed size in struct. Input points to the start of the array in struct
         arrayStart = Input;
+
+        if( ArrayCount > Description->ArrayFieldSize / Description->ArrayItemSize )
+        {
+            // Count is more than the array has room for, so it must be wrong.
+            jlStatus = JL_STATUS_TOO_MANY_ITEMS;
+        }
     }
 
-    jlStatus = JlCreateObject( JL_DATA_TYPE_LIST, pNewListObject );
+    if( JL_STATUS_SUCCESS == jlStatus )
+    {
+        jlStatus = JlCreateObject( JL_DATA_TYPE_LIST, pNewListObject );
+    }
+
     if( JL_STATUS_SUCCESS == jlStatus )
     {
         for( size_t i=0; i<ArrayCount && JL_STATUS_SUCCESS==jlStatus; i++ )

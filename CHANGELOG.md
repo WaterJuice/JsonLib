@@ -71,6 +71,9 @@
 - Memory leak when unmarshalling failed part way through a struct in an array.
 - Unmarshalling a `null` with `IgnoreExistingValuesInStruct` set left the old pointer in the
   struct rather than setting it to NULL.
+- Marshalling a fixed size array read past the end of it if its count field was larger than
+  the array. This now returns `JL_STATUS_TOO_MANY_ITEMS`, the same as when unmarshalling more
+  items than will fit.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

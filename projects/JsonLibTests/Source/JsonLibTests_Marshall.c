@@ -804,6 +804,54 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestMarshallFixedArrayCount
+//
+//  Regression: the count for a fixed array was not checked against the size of the array, so a count that was too
+//  large read past the end of it.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestMarshallFixedArrayCount
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct
+    {
+        uint16_t    Numbers [3];
+        uint8_t     NumbersCount;
+        char*       Strings [2];
+        size_t      StringsCount;
+    } TestStruct;
+
+    JlMarshallElement marshalTestStruct[] = {
+        JlMarshallUnsignedFixedArray( TestStruct, Numbers, NumbersCount, "numbers" ),
+        JlMarshallStringFixedArray( TestStruct, Strings, StringsCount, "strings" ),
+    };
+
+    TestStruct theStruct = { { 1, 2, 3 }, 3, { "a", "b" }, 2 };
+    char* jsonString = NULL;
+
+    // Full is fine
+    JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalTestStruct, NumElements(marshalTestStruct),
+                                          "{\"numbers\":[1,2,3],\"strings\":[\"a\",\"b\"]}" ) );
+
+    // One too many
+    theStruct.NumbersCount = 4;
+    JL_ASSERT_STATUS( JlStructToJson( &theStruct, marshalTestStruct, NumElements(marshalTestStruct), false, &jsonString ), JL_STATUS_TOO_MANY_ITEMS );
+    JL_ASSERT_NULL( jsonString );
+
+    theStruct.NumbersCount = 3;
+    theStruct.StringsCount = SIZE_MAX;
+    JL_ASSERT_STATUS( JlStructToJson( &theStruct, marshalTestStruct, NumElements(marshalTestStruct), false, &jsonString ), JL_STATUS_TOO_MANY_ITEMS );
+    JL_ASSERT_NULL( jsonString );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -830,4 +878,5 @@ void
     WjTestLib_AddTest( TestMarshallBinary, "BinaryData" );
     WjTestLib_AddTest( TestMarshallBinarySizeFirst, "BinarySizeFirst" );
     WjTestLib_AddTest( TestMarshallFailures, "Failures" );
+    WjTestLib_AddTest( TestMarshallFixedArrayCount, "FixedArrayCount" );
 }
