@@ -343,6 +343,8 @@ bool
         if( subStruct1->s32 != subStruct2->s32 ) { same = false; break; }
         if( subStruct1->s16 != subStruct2->s16 ) { same = false; break; }
         if( subStruct1->s8 != subStruct2->s8 ) { same = false; break; }
+        if( subStruct1->f32 != subStruct2->f32 ) { same = false; break; }
+        if( subStruct1->f64 != subStruct2->f64 ) { same = false; break; }
         if( subStruct1->hex64 != subStruct2->hex64 ) { same = false; break; }
         if( subStruct1->hex32 != subStruct2->hex32 ) { same = false; break; }
         if( NULL == subStruct1->string )

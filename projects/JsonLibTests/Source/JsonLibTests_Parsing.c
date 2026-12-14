@@ -418,7 +418,7 @@ WJTL_STATUS
         JL_ASSERT( a_ninf == f64 );
         JL_ASSERT_SUCCESS( ParseJsonAsFloat( IsJson5, "NaN", &f64 ) );
         JL_ASSERT( f64 != f64 );        // Tests for NaN
-        JL_ASSERT_SUCCESS( ParseJsonAsFloat( IsJson5, "NaN", &f64 ) );
+        JL_ASSERT_SUCCESS( ParseJsonAsFloat( IsJson5, "nan", &f64 ) );
         JL_ASSERT( f64 != f64 );        // Tests for NaN
     }
     else
@@ -430,7 +430,7 @@ WJTL_STATUS
         JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "Inf", 0 ) );
         JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "+Inf", 0 ) );
         JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "-Inf", 0 ) );
-        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "Nan", 0 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "NaN", 0 ) );
     }
 
     // Test invalid numbers

@@ -130,9 +130,9 @@ WJTL_STATUS
 
     // try with escaped characters
     theStruct.fixedStr[0] = 0;
-    theStruct.strPtr = "\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\0xf";
+    theStruct.strPtr = "\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f";
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
-        "{\"fixedStr\":\"\",\"strPtr\":\"\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\"}" ) );
+        "{\"fixedStr\":\"\",\"strPtr\":\"\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\"}" ) );
 
     theStruct.strPtr = "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f";
     JL_ASSERT_SUCCESS( MakeJsonAndVerify( &theStruct, marshalStringStruct, NumElements(marshalStringStruct),
@@ -671,7 +671,9 @@ WJTL_STATUS
 
     // Check other values
     memcpy( theStruct.FixedBlob, "ThisIsTest", 10 );
-    theStruct.BinaryBlob2 = 0x123456789ABCDEF0ULL;
+    // This is done as bytes so that it does not depend on the endianness of the platform
+    uint8_t const blob2Bytes[8] = { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12 };
+    memcpy( &theStruct.BinaryBlob2, blob2Bytes, sizeof(blob2Bytes) );
     JL_ASSERT_SUCCESS( MakeJson5AndVerify( &theStruct, marshalTestStruct, NumElements(marshalTestStruct),
                                           "{FixedBlob:'VGhpc0lzVGVzdA',BinaryBlob2:'8N68mnhWNBI'}" ) );
 

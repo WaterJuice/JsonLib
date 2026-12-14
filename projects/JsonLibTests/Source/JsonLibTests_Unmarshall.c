@@ -952,53 +952,58 @@ WJTL_STATUS
     JlMarshallElement marshalStructWithNumArrayU32[1] = {
         JlMarshallUnsignedArray( StructWithNumArray, NumArray, NumArrayCountU32, "NumArray" ) };
 
-    (void) marshalStructWithNumArrayU16;
-    (void) marshalStructWithNumArrayU32;
+    JlMarshallElement const* const descriptions[] = { marshalStructWithNumArrayU8, marshalStructWithNumArrayU16, marshalStructWithNumArrayU32 };
+    uint32_t const maxCounts[] = { UINT8_MAX, UINT16_MAX, UINT32_MAX };
 
-    StructWithNumArray numArrayStruct = {0};
+    // The most elements that will fit in an 8 bit count and a 16 bit count, and one more than that for each.
+    uint32_t const numElements[] = { UINT8_MAX, UINT8_MAX + 1, UINT16_MAX, UINT16_MAX + 1 };
+
     char* jsonString = WjTestLib_MallocAndZero( 20 + (2 * (UINT16_MAX+2) ) );
 
-    // Create Json with 257 elements. Verify that the U8 can't handle it but U16 can.
-    strcpy( jsonString, "{\"NumArray\":[1" );
-    for( int i=0; i<256; i++ ) { strcat( jsonString, ",1" ); }
-    strcat( jsonString, "]}" );
+    for( size_t i=0; i<NumElements(numElements); i++ )
+    {
+        // Create Json with this number of elements
+        strcpy( jsonString, "{\"NumArray\":[" );
+        char* nextElement = jsonString + strlen( jsonString );
+        for( uint32_t element=0; element<numElements[i]; element++ )
+        {
+            *nextElement++ = '1';
+            *nextElement++ = ',';
+        }
+        strcpy( nextElement - 1, "]}" );    // Replaces the last comma
 
-    // Attempt to unmarshall with U8 count field.
-    JL_ASSERT_STATUS( JlJsonToStruct( jsonString, marshalStructWithNumArrayU8, 1, &numArrayStruct, &errorAtPos ), JL_STATUS_COUNT_FIELD_TOO_SMALL );
-    JL_ASSERT( 12 == errorAtPos );
-    JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( marshalStructWithNumArrayU8, 1, &numArrayStruct ) );
+        // Attempt to unmarshall with each size of count field
+        for( size_t j=0; j<NumElements(descriptions); j++ )
+        {
+            StructWithNumArray numArrayStruct = {0};
+            JL_STATUS jlStatus = JlJsonToStruct( jsonString, descriptions[j], 1, &numArrayStruct, &errorAtPos );
+            uint32_t const counts[] = {
+                numArrayStruct.NumArrayCountU8,
+                numArrayStruct.NumArrayCountU16,
+                numArrayStruct.NumArrayCountU32 };
 
-    // Attempt to unmarshall with U16 count field. This should work
-    JL_ASSERT_SUCCESS( JlJsonToStruct( jsonString, marshalStructWithNumArrayU16, 1, &numArrayStruct, &errorAtPos ) );
-    JL_ASSERT( 0 == errorAtPos );
-    JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( marshalStructWithNumArrayU8, 1, &numArrayStruct ) );
+            if( numElements[i] <= maxCounts[j] )
+            {
+                JL_ASSERT_SUCCESS( jlStatus );
+                JL_ASSERT( 0 == errorAtPos );
+                JL_ASSERT( numElements[i] == counts[j] );
+                JL_ASSERT_NOT_NULL( numArrayStruct.NumArray );
 
-    // Attempt to unmarshall with U32 count field. This should work
-    JL_ASSERT_SUCCESS( JlJsonToStruct( jsonString, marshalStructWithNumArrayU32, 1, &numArrayStruct, &errorAtPos ) );
-    JL_ASSERT( 0 == errorAtPos );
-    JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( marshalStructWithNumArrayU8, 1, &numArrayStruct ) );
-
-    // Now try with one that will fit in 32bit but not 16bit
-
-    // Create Json with 65536 elements. Verify that the U8 and U16 can't handle it but U32 can
-    strcpy( jsonString, "{\"NumArray\":[1" );
-    for( int i=0; i<65536; i++ ) { strcat( jsonString, ",1" ); }
-    strcat( jsonString, "]}" );
-
-    // Attempt to unmarshall with U8 count field. This should NOT work
-    JL_ASSERT_STATUS( JlJsonToStruct( jsonString, marshalStructWithNumArrayU8, 1, &numArrayStruct, &errorAtPos ), JL_STATUS_COUNT_FIELD_TOO_SMALL );
-    JL_ASSERT( 12 == errorAtPos );
-    JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( marshalStructWithNumArrayU8, 1, &numArrayStruct ) );
-
-    // Attempt to unmarshall with U16 count field. This should NOT work
-    JL_ASSERT_STATUS( JlJsonToStruct( jsonString, marshalStructWithNumArrayU16, 1, &numArrayStruct, &errorAtPos ), JL_STATUS_COUNT_FIELD_TOO_SMALL );
-    JL_ASSERT( 12 == errorAtPos );
-    JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( marshalStructWithNumArrayU8, 1, &numArrayStruct ) );
-
-    // Attempt to unmarshall with U32 count field. This should work
-    JL_ASSERT_SUCCESS( JlJsonToStruct( jsonString, marshalStructWithNumArrayU32, 1, &numArrayStruct, &errorAtPos ) );
-    JL_ASSERT( 0 == errorAtPos );
-    JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( marshalStructWithNumArrayU8, 1, &numArrayStruct ) );
+                // Freeing must also set the count field back to 0
+                JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( descriptions[j], 1, &numArrayStruct ) );
+                JL_ASSERT( 0 == numArrayStruct.NumArrayCountU8 );
+                JL_ASSERT( 0 == numArrayStruct.NumArrayCountU16 );
+                JL_ASSERT( 0 == numArrayStruct.NumArrayCountU32 );
+            }
+            else
+            {
+                JL_ASSERT_STATUS( jlStatus, JL_STATUS_COUNT_FIELD_TOO_SMALL );
+                JL_ASSERT( 12 == errorAtPos );
+                JL_ASSERT( 0 == counts[j] );
+            }
+            JL_ASSERT_NULL( numArrayStruct.NumArray );
+        }
+    }
 
     WjTestLib_Free( jsonString );
 
@@ -1670,7 +1675,9 @@ WJTL_STATUS
     JL_ASSERT( 0 == errorAtPos );
 
     JL_ASSERT( memcmp( theStruct.FixedBlob, "ThisIsTest", 10 ) == 0 );
-    JL_ASSERT( 0x123456789ABCDEF0ULL == theStruct.BinaryBlob2 );
+    // This is done as bytes so that it does not depend on the endianness of the platform
+    uint8_t const blob2Bytes[8] = { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12 };
+    JL_ASSERT( 0 == memcmp( &theStruct.BinaryBlob2, blob2Bytes, sizeof(blob2Bytes) ) );
 
     JL_ASSERT_SUCCESS( JlUnmarshallFreeStructAllocs( marshalTestStruct, NumElements(marshalTestStruct), &theStruct ) );
 
@@ -1818,6 +1825,14 @@ WJTL_STATUS
     FloatStruct small = {0};
     JL_ASSERT_SUCCESS( JlJsonToStruct( "{\"f32\":-0.001}", map, mapCount, &small, &errorAtPos ) );
     JL_ASSERT( FloatsAreEqual( -0.001, small.f32 ) );
+
+    // Subnormal values, which are smaller than FLT_MIN and DBL_MIN. These are the smallest there are.
+    FloatStruct subnormal = {0};
+    JL_ASSERT_SUCCESS( JlJsonToStruct( "{\"f32\":1.401298464324817e-45,\"f64\":4.940656458412465e-324}", map, mapCount, &subnormal, &errorAtPos ) );
+    JL_ASSERT( subnormal.f32 > 0.0f && subnormal.f32 < FLT_MIN );
+    JL_ASSERT( 1.401298464324817e-45f == subnormal.f32 );
+    JL_ASSERT( subnormal.f64 > 0.0 && subnormal.f64 < DBL_MIN );
+    JL_ASSERT( 4.940656458412465e-324 == subnormal.f64 );
 
     return TestReturn;
 }
