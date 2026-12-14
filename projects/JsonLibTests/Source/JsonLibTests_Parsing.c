@@ -1465,6 +1465,34 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestMisspeltNull
+//
+//  Regression: anything starting with n was treated as a string if it was not null. The n was skipped as if it was
+//  the opening quote, and the string ended at the next quote that was found.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestMisspeltNull
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    for( int i=0; i<2; i++ )
+    {
+        bool isJson5 = ( 1 == i );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "nul", 0 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "nul\"", 0 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "{\"a\": nul\"}", 6 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( isJson5, "[1, nope, \"x\"]", 4 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonNotString( isJson5, "[null,{\"a\":null}]" ) );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1498,4 +1526,5 @@ void
     WjTestLib_AddTest( TestComments, "Comments (Json5)" );
     WjTestLib_AddTest( TestRepeatedKeys, "Repeated keys" );
     WjTestLib_AddTest( TestTrailingData, "Trailing data" );
+    WjTestLib_AddTest( TestMisspeltNull, "Misspelt null" );
 }

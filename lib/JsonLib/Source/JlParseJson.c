@@ -182,9 +182,9 @@ JL_STATUS
             // Allow for "inf" or "nan" for json5
             newType = JL_DATA_TYPE_NUMBER;
         }
-        else if( 'n' == currentChar )
+        else if( 0 == strncmp( &JsonString[i], "null", 4 ) )
         {
-            // If NULL type then we will just treat as a string as we have NULL strings. tyle
+            // If NULL type then we will just treat as a string as we have NULL strings.
             newType = JL_DATA_TYPE_STRING;
         }
         else if( IsJson5 && '/' == currentChar && '/' == nextChar )

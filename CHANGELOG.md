@@ -27,6 +27,8 @@
 - An empty string was rejected as a dictionary key, although `{"":1}` is valid JSON.
 - Memory leak when parsing a dictionary with a repeated key. The value of the second one, and
   everything within it, was not freed.
+- A value that started with `n` but was not `null` could be accepted as a string. For example
+  `[nul"]` was parsed as `["ul"]`.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
