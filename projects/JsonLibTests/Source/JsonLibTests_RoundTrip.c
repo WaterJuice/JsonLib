@@ -529,6 +529,68 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  VerifyParseAndOutput
+//
+//  Parses Json, and verifies that writing it back out with OutputFlags gives ExpectedOutput.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    VerifyParseAndOutput
+    (
+        bool                IsJson5,
+        char const*         Json,
+        JL_OUTPUT_FLAGS     OutputFlags,
+        char const*         ExpectedOutput
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+    JlDataObject* object = NULL;
+    char* output = NULL;
+
+    JL_ASSERT_SUCCESS( JlParseJsonEx( Json, IsJson5, &object, NULL ) );
+    if( NULL != object )
+    {
+        JL_ASSERT_SUCCESS( JlOutputJsonEx( object, OutputFlags, &output ) );
+        if( NULL != output )
+        {
+            JL_ASSERT( 0 == strcmp( output, ExpectedOutput ) );
+            JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &output ) );
+        }
+        JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestRawUtf8
+//
+//  Regression: characters that were not escaped were rejected where char is signed, so the library could not read
+//  back its own default output. Tests characters that are 2, 3, and 4 bytes long, as values and as keys.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestRawUtf8
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    char const* const values = "[\"caf\xC3\xA9\",\"\xE2\x82\xAC\",\"\xF0\x9F\x98\x81\"]";
+    char const* const keys = "{\"caf\xC3\xA9\":1,\"\xE2\x82\xAC\":2,\"\xF0\x9F\x98\x81\":3}";
+
+    for( int i=0; i<2; i++ )
+    {
+        bool isJson5 = ( 1 == i );
+        JL_ASSERT_SUCCESS( VerifyParseAndOutput( isJson5, values, JL_OUTPUT_FLAGS_NONE, values ) );
+        JL_ASSERT_SUCCESS( VerifyParseAndOutput( isJson5, keys, JL_OUTPUT_FLAGS_NONE, keys ) );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -547,4 +609,5 @@ void
     WjTestLib_AddTest( TestParseJson1AndOutput, "Parse/Output (Json1)" );
     WjTestLib_AddTest( TestParseJson5AndOutput, "Parse/Output (Json5)" );
     WjTestLib_AddTest( TestMarshallUnmarshall, "Marshall/Unmarshall" );
+    WjTestLib_AddTest( TestRawUtf8, "RawUtf8" );
 }

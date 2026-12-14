@@ -533,9 +533,10 @@ JL_STATUS
                 jlStatus = JL_STATUS_SUCCESS;
                 break;
             }
-            else if( String[i] < 32 )
+            else if( (uint8_t)String[i] < 32 )
             {
-                // Control chars not allowed.
+                // Control chars not allowed. The cast is needed because char can be signed, and then the bytes of a non
+                // ASCII character are negative.
                 jlStatus = JL_STATUS_INVALID_DATA;
                 *pAmountProcessed = i;
                 break;

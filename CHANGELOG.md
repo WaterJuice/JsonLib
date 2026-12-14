@@ -11,6 +11,9 @@
   U+FFFF, and escaped every character above it incorrectly because the surrogate pairs were
   missing their 0xD800 and 0xDC00 bases. For example U+1F600 was output as `\u003d\u0200` and
   is now `\ud83d\ude00`. (#2)
+- Strings and keys containing non ASCII characters that were not escaped were rejected as
+  invalid on platforms where `char` is signed (including x86 and Apple). This meant the
+  library could not read back its own default output.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
