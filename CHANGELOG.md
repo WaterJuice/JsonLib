@@ -98,6 +98,7 @@
   not free the memory that it read the file into.
 - `JsonLib.h` did not include `stdlib.h`, which the default `JlAlloc` and `JlFree` need.
   Using either of them in a file that did not include it itself gave a compile error.
+- `JL_VERSION` and `JL_VERSION_STR` were still set to 1.0.0 in the 1.1.0 release.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
