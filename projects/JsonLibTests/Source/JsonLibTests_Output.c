@@ -536,7 +536,7 @@ WJTL_STATUS
     JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( dictionaryObject, JL_OUTPUT_FLAGS_INDENT | JL_OUTPUT_FLAGS_ASCII,
         "{\n"
         "    \"quotechars\": \"\\\"'\",\n"
-        "    \"emoji\": \"\\u003d\\u0201\",\n"
+        "    \"emoji\": \"\\ud83d\\ude01\",\n"
         "    \"hex\": 4096\n"
         "}\n" ) );
 
@@ -613,6 +613,51 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestOutputAsciiEscaping
+//
+//  Regression: with JL_OUTPUT_FLAGS_ASCII the character U+FFFF was output as a surrogate pair, which overran the buffer
+//  it was formatted in; and the surrogate pairs for the characters above it were output without the 0xD800 and 0xDC00
+//  that make them surrogates.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestOutputAsciiEscaping
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    JlDataObject* stringObject = NULL;
+
+    JL_ASSERT_SUCCESS( JlCreateObject( JL_DATA_TYPE_STRING, &stringObject ) );
+
+    // Characters that are a single UTF16 word, up to the last one which is U+FFFF
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xC2\x80" ) );             // U+0080
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\u0080\"" ) );
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xEF\xBF\xBE" ) );         // U+FFFE
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\ufffe\"" ) );
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xEF\xBF\xBF" ) );         // U+FFFF
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\uffff\"" ) );
+
+    // Characters that are a surrogate pair, from the first one to the last. The high surrogate changes at U+10400
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xF0\x90\x80\x80" ) );     // U+10000
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\ud800\\udc00\"" ) );
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xF0\x90\x8F\xBF" ) );     // U+103FF
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\ud800\\udfff\"" ) );
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xF0\x90\x90\x80" ) );     // U+10400
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\ud801\\udc00\"" ) );
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xF0\x9F\x98\x80" ) );     // U+1F600
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\ud83d\\ude00\"" ) );
+    JL_ASSERT_SUCCESS( JlSetObjectString( stringObject, "\xF4\x8F\xBF\xBF" ) );     // U+10FFFF
+    JL_ASSERT_SUCCESS( CreateJsonAndVerifyEx( stringObject, JL_OUTPUT_FLAGS_ASCII, "\"\\udbff\\udfff\"" ) );
+
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &stringObject ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -635,4 +680,5 @@ void
     WjTestLib_AddTest( TestDictionaries, "Dictionaries" );
     WjTestLib_AddTest( TestOutputFormats, "OutputFormats" );
     WjTestLib_AddTest( TestOutputLargeKeyAndDeepNesting, "LargeKeyAndDeepNesting" );
+    WjTestLib_AddTest( TestOutputAsciiEscaping, "AsciiEscaping" );
 }

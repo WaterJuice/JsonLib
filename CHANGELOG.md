@@ -7,6 +7,10 @@
   address that was then freed, and a dictionary given for an array of structs could write
   past the end of the struct. It now returns `JL_STATUS_WRONG_TYPE`. A `null` given for an
   array of strings was also accepted, and is now rejected in the same way. (#1)
+- Output with `JL_OUTPUT_FLAGS_ASCII` overran a stack buffer by two bytes for the character
+  U+FFFF, and escaped every character above it incorrectly because the surrogate pairs were
+  missing their 0xD800 and 0xDC00 bases. For example U+1F600 was output as `\u003d\u0200` and
+  is now `\ud83d\ude00`. (#2)
 
 # JsonLib - 1.1.0 - 2026-07-12
 

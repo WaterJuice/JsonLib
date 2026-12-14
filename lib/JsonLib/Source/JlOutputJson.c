@@ -178,7 +178,7 @@ JL_STATUS
             else
             {
                 // Requires escaping using UTF16 escaped notation \uxxxx[\uxxxx]
-                if( unicodeValue < 0xffff )
+                if( unicodeValue <= 0xffff )
                 {
                     // Requires a single UTF16 word
                     char string[7] = {0};
@@ -189,8 +189,8 @@ JL_STATUS
                 {
                     // Requires two UTF16 words (high and low surrogate pairs)
                     char string[13] = {0};
-                    uint32_t highSurrogate = ( unicodeValue - 0x10000 ) >> 10;
-                    uint32_t lowSurrogate  = ( unicodeValue - 0x10000 ) & 0x03ff;
+                    uint32_t highSurrogate = 0xD800 + ( ( unicodeValue - 0x10000 ) >> 10 );
+                    uint32_t lowSurrogate  = 0xDC00 + ( ( unicodeValue - 0x10000 ) & 0x03ff );
                     sprintf( string, "\\u%4.4x\\u%4.4x", highSurrogate, lowSurrogate );
                     jlStatus = JlBufferAdd( JsonBuffer, string, 12 );
                 }
