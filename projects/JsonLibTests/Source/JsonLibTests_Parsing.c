@@ -1383,6 +1383,45 @@ static WJTL_STATUS TestWhiteSpace_Json1( void ) { return TestWhiteSpace( false )
 static WJTL_STATUS TestWhiteSpace_Json5( void ) { return TestWhiteSpace( true ); }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestRepeatedKeys
+//
+//  Regression: when a key was repeated in a dictionary the value for the second one was not freed. The memory leak
+//  is detected by WjTestLib.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestRepeatedKeys
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    for( int i=0; i<2; i++ )
+    {
+        bool isJson5 = ( 1 == i );
+        JlDataObject* object = NULL;
+        size_t errorAtPos = 0;
+
+        // Error position is the second key
+        JL_ASSERT_STATUS( JlParseJsonEx( "{\"a\":1,\"a\":2}", isJson5, &object, &errorAtPos ), JL_STATUS_DICTIONARY_ITEM_REPEATED );
+        JL_ASSERT_NULL( object );
+        JL_ASSERT( 7 == errorAtPos );
+
+        // The value has others within it, and is within others itself
+        JL_ASSERT_STATUS( JlParseJsonEx( "[1,{\"x\":{\"a\":\"1\",\"a\":[1,\"2\",{\"b\":[3]}]}}]", isJson5, &object, &errorAtPos ), JL_STATUS_DICTIONARY_ITEM_REPEATED );
+        JL_ASSERT_NULL( object );
+        JL_ASSERT( 17 == errorAtPos );
+
+        // Same key is allowed in different dictionaries
+        JL_ASSERT_SUCCESS( JlParseJsonEx( "{\"a\":{\"a\":1}}", isJson5, &object, &errorAtPos ) );
+        JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1414,4 +1453,5 @@ void
     WjTestLib_AddTest( TestWhiteSpace_Json1, "White Space (Json1)" );
     WjTestLib_AddTest( TestWhiteSpace_Json5, "White Space (Json5)" );
     WjTestLib_AddTest( TestComments, "Comments (Json5)" );
+    WjTestLib_AddTest( TestRepeatedKeys, "Repeated keys" );
 }

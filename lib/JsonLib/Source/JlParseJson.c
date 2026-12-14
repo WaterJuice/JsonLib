@@ -1562,8 +1562,15 @@ JL_STATUS
                 {
                     // Attempt to attach this object to previous level (if its a list or dictionary)
                     jlStatus = AttachStackObjectToPreviousObject( params.Stack, params.StackIndex, pErrorAtPos );
-                    // Finished with this level. So pop off the stack
-                    params.StackIndex -= 1;
+                    if( JL_STATUS_SUCCESS == jlStatus )
+                    {
+                        // Finished with this level. So pop off the stack
+                        params.StackIndex -= 1;
+                    }
+                    else
+                    {
+                        // Nothing owns this object, so leave it on the stack to be freed with the others below.
+                    }
                 }
             }
 

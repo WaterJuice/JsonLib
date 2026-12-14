@@ -19,6 +19,8 @@
   to the dictionary. Keys are now escaped in the same way as strings, including for
   `JL_OUTPUT_FLAGS_ASCII`.
 - An empty string was rejected as a dictionary key, although `{"":1}` is valid JSON.
+- Memory leak when parsing a dictionary with a repeated key. The value of the second one, and
+  everything within it, was not freed.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
