@@ -110,8 +110,8 @@
 
 - `Makefile` wrapping the CMake build. `make build` compiles everything, `make test` runs
   the unit tests, and `make help` (the default target) lists the rest.
-- Regression tests for all of the fixes below (`ZeroAndNegativeFloats`, `SurrogatePairs`,
-  and `LargeKeyAndDeepNesting`).
+- Regression tests for the fixes below to parsing, output, and the range of floats
+  (`ZeroAndNegativeFloats`, `SurrogatePairs`, and `LargeKeyAndDeepNesting`).
 - `ctest` integration. The test executable is registered with `add_test`, and `make ctest`
   runs it portably.
 - Documentation built with `wj-mkdocs`. `make docs` produces a self-contained HTML site in
@@ -120,7 +120,7 @@
 ## Fixed
 
 - Heap buffer overflow when writing a dictionary key larger than the output buffer's grow
-  block (~32 KB). The buffer now grows by whole blocks until the data fits.
+  block (16 KB). The buffer now grows by whole blocks until the data fits.
 - Test harness (WjTestLib) always exited with a success code even when tests failed, because
   the per-test result was discarded in the run loop. A failing assert now produces a non-zero
   exit code, so `make test`, `make ctest`, and CI can actually gate on it. A memory leak in a
@@ -157,10 +157,11 @@ Initial release.
   available via the `Ex` functions.
 - Output of both JSON and JSON5, with flags for indenting, ASCII escaping, bare keywords,
   single quotes, trailing commas, and hex numbers.
-- Supported field mappings: strings, structs, unsigned and signed integers (8/16/32/64
-  bit), hex formatted unsigned integers, floats and doubles, bools, and Base64 encoded
-  binary blobs. Each is available as a single value, an allocated array, and a fixed size
-  array.
+- Supported field mappings: strings, structs, unsigned and signed integers (8/16/32/64 bit),
+  hex formatted unsigned integers, floats and doubles, bools, and Base64 encoded binary
+  blobs. Each is available as a single value, an allocated array, and a fixed size array,
+  except for the binary blobs. Those are only available as a single value, which can either
+  be in an allocated buffer or one that is a fixed size.
 - `JsonLibTests` unit test suite, built on the bundled `WjTestLib` test framework with
   allocation tracking for leak detection.
 - `JsonRewrite` command line tool for reading a JSON file and writing it back out in a

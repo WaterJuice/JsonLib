@@ -14,7 +14,8 @@ it parses JSON5 and outputs JSON, which is the most compatible combination.
   keywords, single quotes, trailing commas, and hex numbers.
 - Field types: strings, sub-structs, signed and unsigned integers (8/16/32/64-bit), hex integers,
   floats and doubles, bools, and Base64-encoded binary blobs — each available as a single value, an
-  allocated array, or a fixed-size array.
+  allocated array, or a fixed-size array. Binary blobs are only available as a single value, in
+  either an allocated or a fixed-size buffer.
 - No external dependencies. Builds with CMake.
 - Released into the public domain under the [Unlicense](licence.md).
 
