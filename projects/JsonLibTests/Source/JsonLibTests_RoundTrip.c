@@ -1038,6 +1038,87 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestLargeDictionary
+//
+//  Tests adding, finding, and removing items in a large dictionary. Items have to stay in the order they were
+//  added, but are found using a tree which is sorted by key. The keys are added in an order that is neither sorted
+//  or reversed.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestLargeDictionary
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    // The item at index i has key number ( i * step ) % numKeys. This goes through all of them in a scattered order as
+    // the two numbers do not have a common factor.
+    uint32_t const numKeys = 5000;
+    uint32_t const step = 7919;
+
+    JlDataObject* dictionaryObject = NULL;
+    JlDataObject* object = NULL;
+    char keyName [32];
+    uint64_t u64 = 0;
+
+    JL_ASSERT_SUCCESS( JlCreateObject( JL_DATA_TYPE_DICTIONARY, &dictionaryObject ) );
+    for( uint32_t i=0; i<numKeys; i++ )
+    {
+        sprintf( keyName, "key%u", ( i * step ) % numKeys );
+        JL_ASSERT_SUCCESS( JlAddNumberU64ToDictionaryObject( dictionaryObject, keyName, i ) );
+        JL_ASSERT_STATUS( JlAddNumberU64ToDictionaryObject( dictionaryObject, keyName, i ), JL_STATUS_DICTIONARY_ITEM_REPEATED );
+    }
+
+    // Output it and read it back
+    char* output = NULL;
+    JL_ASSERT_SUCCESS( JlOutputJson( dictionaryObject, false, &output ) );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &dictionaryObject ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, output, JL_OUTPUT_FLAGS_NONE, output ) );
+    JL_ASSERT_SUCCESS( JlParseJson( output, &dictionaryObject, NULL ) );
+    JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &output ) );
+
+    // Find each one, then remove every key that is not a multiple of 3.
+    for( uint32_t key=0; key<numKeys; key++ )
+    {
+        sprintf( keyName, "key%u", key );
+        JL_ASSERT_SUCCESS( JlGetObjectFromDictionaryByKey( dictionaryObject, keyName, &object ) );
+        JL_ASSERT_SUCCESS( JlGetObjectNumberU64( object, &u64 ) );
+        JL_ASSERT( key == ( u64 * step ) % numKeys );
+        if( 0 != key % 3 )
+        {
+            JL_ASSERT_SUCCESS( JlDetachObjectFromDictionaryObject( dictionaryObject, keyName ) );
+            JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+            JL_ASSERT_STATUS( JlDetachObjectFromDictionaryObject( dictionaryObject, keyName ), JL_STATUS_NOT_FOUND );
+        }
+    }
+
+    // What is left must still be in the order it was added
+    JlDictionaryItem* enumerator = NULL;
+    char const* foundKeyName = NULL;
+    for( uint32_t i=0; i<numKeys; i++ )
+    {
+        uint32_t key = ( i * step ) % numKeys;
+        sprintf( keyName, "key%u", key );
+        if( 0 == key % 3 )
+        {
+            JL_ASSERT_SUCCESS( JlGetObjectFromDictionaryByKey( dictionaryObject, keyName, &object ) );
+            JL_ASSERT_SUCCESS( JlGetObjectDictionaryNextItem( dictionaryObject, &object, &foundKeyName, &enumerator ) );
+            JL_ASSERT( NULL != foundKeyName && 0 == strcmp( keyName, foundKeyName ) );
+        }
+        else
+        {
+            JL_ASSERT_STATUS( JlGetObjectFromDictionaryByKey( dictionaryObject, keyName, &object ), JL_STATUS_NOT_FOUND );
+        }
+    }
+    JL_ASSERT_STATUS( JlGetObjectDictionaryNextItem( dictionaryObject, &object, &foundKeyName, &enumerator ), JL_STATUS_END_OF_DATA );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &dictionaryObject ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1065,4 +1146,5 @@ void
     WjTestLib_AddTest( TestEmptyStrings, "EmptyStrings" );
     WjTestLib_AddTest( TestMaximumDepth, "MaximumDepth" );
     WjTestLib_AddTest( TestLargeOutput, "LargeOutput" );
+    WjTestLib_AddTest( TestLargeDictionary, "LargeDictionary" );
 }

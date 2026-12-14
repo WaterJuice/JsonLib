@@ -78,7 +78,16 @@ struct JlList
 
 struct JlDictionaryItem
 {
+    // All of the items are in a list, in the order that they were added
     JlDictionaryItem*   Next;
+    JlDictionaryItem*   Prev;
+
+    // They are also all in a tree sorted by KeyName, so that one can be found without looking at all of them.
+    // See the comment at TreeSkew
+    JlDictionaryItem*   TreeLeft;
+    JlDictionaryItem*   TreeRight;
+    uint32_t            TreeLevel;
+
     JlDictionary*       ParentDictionary;
     char*               KeyName;
     JlDataObject*       Object;
@@ -88,6 +97,7 @@ struct JlDictionary
 {
     JlDictionaryItem*   DictionaryHead;
     JlDictionaryItem*   DictionaryTail;
+    JlDictionaryItem*   TreeRoot;
 };
 
 struct JlDataObject
@@ -141,30 +151,258 @@ bool
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//  FindDictionaryItem
+//  TreeSkew
 //
-//  Returns the object in the dictionary specified by key. Returns NULL if key does not exist in the dictionary.
+//  The items in a dictionary are kept in an AA tree. This is a type of balanced binary tree, where finding, adding,
+//  or removing an item never has to look at more than about 2 * log2(n) items whatever the key names are. That is
+//  important because the keys can come from untrusted input.
+//  Each item has a level. This is 1 for an item with nothing below it. An item to the left is always one level
+//  lower. One to the right can be at the same level, but there can not be two of those in a row.
+//
+//  TreeSkew and TreeSplit put this right at one item after something below it has changed. They return the item
+//  that is now at the top in place of Item.
+//  TreeSkew is for when the item to the left is at the same level. That item is moved to the top.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
-JlDataObject*
-    FindDictionaryItem
+JlDictionaryItem*
+    TreeSkew
     (
-        JlDictionary*   Dictionary,
-        char const*     KeyName
+        JlDictionaryItem*   Item
     )
 {
-    JlDataObject* retObject = NULL;
+    JlDictionaryItem* top = Item;
 
-    for( JlDictionaryItem* item=Dictionary->DictionaryHead; item!=NULL; item=item->Next )
+    if(     NULL != Item
+        &&  NULL != Item->TreeLeft
+        &&  Item->TreeLeft->TreeLevel == Item->TreeLevel )
     {
-        if( 0 == strcmp( KeyName, item->KeyName ) )
+        top = Item->TreeLeft;
+        Item->TreeLeft = top->TreeRight;
+        top->TreeRight = Item;
+    }
+
+    return top;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TreeSplit
+//
+//  This is for when the next two items to the right are both at the same level. The middle one of the three is
+//  moved to the top and up a level. See TreeSkew
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JlDictionaryItem*
+    TreeSplit
+    (
+        JlDictionaryItem*   Item
+    )
+{
+    JlDictionaryItem* top = Item;
+
+    if(     NULL != Item
+        &&  NULL != Item->TreeRight
+        &&  NULL != Item->TreeRight->TreeRight
+        &&  Item->TreeRight->TreeRight->TreeLevel == Item->TreeLevel )
+    {
+        top = Item->TreeRight;
+        Item->TreeRight = top->TreeLeft;
+        top->TreeLeft = Item;
+        top->TreeLevel += 1;
+    }
+
+    return top;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TreeAdd
+//
+//  Adds NewItem to the tree that has Item at the top (which is NULL if it is empty). The key must not already be in
+//  the tree. Returns the item that is now at the top.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JlDictionaryItem*
+    TreeAdd
+    (
+        JlDictionaryItem*   Item,
+        JlDictionaryItem*   NewItem
+    )
+{
+    JlDictionaryItem* top;
+
+    if( NULL == Item )
+    {
+        NewItem->TreeLeft = NULL;
+        NewItem->TreeRight = NULL;
+        NewItem->TreeLevel = 1;
+        top = NewItem;
+    }
+    else
+    {
+        if( strcmp( NewItem->KeyName, Item->KeyName ) < 0 )
         {
-            retObject = item->Object;
-            break;
+            Item->TreeLeft = TreeAdd( Item->TreeLeft, NewItem );
+        }
+        else
+        {
+            Item->TreeRight = TreeAdd( Item->TreeRight, NewItem );
+        }
+        top = TreeSplit( TreeSkew( Item ) );
+    }
+
+    return top;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TreeFixAfterRemove
+//
+//  Puts the levels right at Item after something below it has been removed. Returns the item that is now at the
+//  top.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JlDictionaryItem*
+    TreeFixAfterRemove
+    (
+        JlDictionaryItem*   Item
+    )
+{
+    JlDictionaryItem* top = Item;
+    uint32_t leftLevel = NULL != Item->TreeLeft ? Item->TreeLeft->TreeLevel : 0;
+    uint32_t rightLevel = NULL != Item->TreeRight ? Item->TreeRight->TreeLevel : 0;
+    uint32_t level = 1 + ( leftLevel < rightLevel ? leftLevel : rightLevel );
+
+    if( level < Item->TreeLevel )
+    {
+        // Item is too high now, so move it down along with the one to the right if that was at the same level.
+        Item->TreeLevel = level;
+        if( rightLevel > level )
+        {
+            Item->TreeRight->TreeLevel = level;
+        }
+
+        // There could now be up to five items in a row which are all at this level
+        top = TreeSkew( Item );
+        top->TreeRight = TreeSkew( top->TreeRight );
+        if( NULL != top->TreeRight )
+        {
+            top->TreeRight->TreeRight = TreeSkew( top->TreeRight->TreeRight );
+        }
+        top = TreeSplit( top );
+        top->TreeRight = TreeSplit( top->TreeRight );
+    }
+
+    return top;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TreeRemoveFirst
+//
+//  Removes the first item in order from the tree that has Item at the top. *pRemovedItem is set to the one that was
+//  removed. Returns the item that is now at the top, or NULL if it is now empty.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JlDictionaryItem*
+    TreeRemoveFirst
+    (
+        JlDictionaryItem*   Item,
+        JlDictionaryItem**  pRemovedItem
+    )
+{
+    JlDictionaryItem* top;
+
+    if( NULL == Item->TreeLeft )
+    {
+        *pRemovedItem = Item;
+        top = Item->TreeRight;
+    }
+    else
+    {
+        Item->TreeLeft = TreeRemoveFirst( Item->TreeLeft, pRemovedItem );
+        top = TreeFixAfterRemove( Item );
+    }
+
+    return top;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TreeRemove
+//
+//  Removes the item with KeyName from the tree that has Item at the top. *pRemovedItem is set to the one that was
+//  removed, and is not changed if there isn't one. Returns the item that is now at the top, or NULL if it is now
+//  empty.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JlDictionaryItem*
+    TreeRemove
+    (
+        JlDictionaryItem*   Item,
+        char const*         KeyName,
+        JlDictionaryItem**  pRemovedItem
+    )
+{
+    JlDictionaryItem* top = NULL;
+
+    if( NULL != Item )
+    {
+        int compare = strcmp( KeyName, Item->KeyName );
+        if( compare < 0 )
+        {
+            Item->TreeLeft = TreeRemove( Item->TreeLeft, KeyName, pRemovedItem );
+            top = TreeFixAfterRemove( Item );
+        }
+        else if( compare > 0 )
+        {
+            Item->TreeRight = TreeRemove( Item->TreeRight, KeyName, pRemovedItem );
+            top = TreeFixAfterRemove( Item );
+        }
+        else
+        {
+            *pRemovedItem = Item;
+            if( NULL == Item->TreeLeft )
+            {
+                // This is at the lowest level, so there is at most one item below it.
+                top = Item->TreeRight;
+            }
+            else
+            {
+                // Replace it with the next item in order. There is always one as it is not at the lowest level.
+                JlDictionaryItem* right = TreeRemoveFirst( Item->TreeRight, &top );
+                top->TreeLeft = Item->TreeLeft;
+                top->TreeRight = right;
+                top->TreeLevel = Item->TreeLevel;
+                top = TreeFixAfterRemove( top );
+            }
         }
     }
 
-    return retObject;
+    return top;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  FindDictionaryItem
+//
+//  Returns the item in the dictionary specified by key. Returns NULL if key does not exist in the dictionary.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JlDictionaryItem*
+    FindDictionaryItem
+    (
+        JlDictionary const*     Dictionary,
+        char const*             KeyName
+    )
+{
+    JlDictionaryItem* item = Dictionary->TreeRoot;
+
+    while( NULL != item )
+    {
+        int compare = strcmp( KeyName, item->KeyName );
+        if( 0 == compare )
+        {
+            break;
+        }
+        item = compare < 0 ? item->TreeLeft : item->TreeRight;
+    }
+
+    return item;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -182,42 +420,40 @@ JlDataObject*
     )
 {
     JlDataObject* retObject = NULL;
-    JlDictionaryItem* prevItem = NULL;
+    JlDictionaryItem* item = NULL;
 
-    for( JlDictionaryItem* item=Dictionary->DictionaryHead; item!=NULL; item=item->Next )
+    Dictionary->TreeRoot = TreeRemove( Dictionary->TreeRoot, KeyName, &item );
+    if( NULL != item )
     {
-        if( 0 == strcmp( KeyName, item->KeyName ) )
+        // Grab the object which we will return
+        retObject = item->Object;
+
+        // Now remove from linked list
+        if( NULL != item->Prev )
         {
-            // Grab the object which we will return
-            retObject = item->Object;
-
-            // Now remove from linked list
-            if( NULL != prevItem )
-            {
-                prevItem->Next = item->Next;
-            }
-            else
-            {
-                // First item in list
-                Dictionary->DictionaryHead = item->Next;
-            }
-
-            if( item == Dictionary->DictionaryTail )
-            {
-                // Was last item in the list
-                Dictionary->DictionaryTail = prevItem;
-            }
-
-            // Now free the DictionaryItem Key string
-            JlFree( item->KeyName );
-
-            // Now free the DictionaryItem (not the object)
-            JlFree( item );
-            item = NULL;
-            break;
+            item->Prev->Next = item->Next;
+        }
+        else
+        {
+            // First item in list
+            Dictionary->DictionaryHead = item->Next;
         }
 
-        prevItem = item;
+        if( NULL != item->Next )
+        {
+            item->Next->Prev = item->Prev;
+        }
+        else
+        {
+            // Was last item in the list
+            Dictionary->DictionaryTail = item->Prev;
+        }
+
+        // Now free the DictionaryItem Key string
+        JlFree( item->KeyName );
+
+        // Now free the DictionaryItem (not the object)
+        JlFree( item );
     }
 
     return retObject;
@@ -896,7 +1132,10 @@ JL_STATUS
                     dictionaryItem->KeyName = JlStrDup( KeyName );
                     if( NULL != dictionaryItem->KeyName )
                     {
-                        JlLinkedListAddToEnd( DictionaryObject->Dictionary.DictionaryHead, DictionaryObject->Dictionary.DictionaryTail, dictionaryItem );
+                        JlDictionary* dictionary = &DictionaryObject->Dictionary;
+                        dictionaryItem->Prev = dictionary->DictionaryTail;
+                        JlLinkedListAddToEnd( dictionary->DictionaryHead, dictionary->DictionaryTail, dictionaryItem );
+                        dictionary->TreeRoot = TreeAdd( dictionary->TreeRoot, dictionaryItem );
                         jlStatus = JL_STATUS_SUCCESS;
                     }
                     else
@@ -1463,8 +1702,7 @@ JL_STATUS
         JlDataObject**              pObject
     )
 {
-    JL_STATUS jlStatus = JL_STATUS_SUCCESS;
-    JlDictionaryItem* enumerator = NULL;
+    JL_STATUS jlStatus;
 
     if(     NULL != DictionaryObject
         &&  NULL != KeyName
@@ -1472,27 +1710,22 @@ JL_STATUS
     {
         *pObject = NULL;
 
-        while( JL_STATUS_SUCCESS == jlStatus )
+        if( JL_DATA_TYPE_DICTIONARY == DictionaryObject->Type )
         {
-            JlDataObject* object = NULL;
-            char const* key = NULL;
-
-            jlStatus = JlGetObjectDictionaryNextItem( DictionaryObject, &object, &key, &enumerator );
-            if( JL_STATUS_SUCCESS == jlStatus )
+            JlDictionaryItem* item = FindDictionaryItem( &DictionaryObject->Dictionary, KeyName );
+            if( NULL != item )
             {
-                if( strcmp( key, KeyName ) == 0 )
-                {
-                    // Found
-                    *pObject = object;
-                    break;
-                }
+                *pObject = item->Object;
+                jlStatus = JL_STATUS_SUCCESS;
+            }
+            else
+            {
+                jlStatus = JL_STATUS_NOT_FOUND;
             }
         }
-
-        if( JL_STATUS_END_OF_DATA == jlStatus )
+        else
         {
-            // This means we got to end of dictionary and did not find the key
-            jlStatus = JL_STATUS_NOT_FOUND;
+            jlStatus = JL_STATUS_WRONG_TYPE;
         }
     }
     else

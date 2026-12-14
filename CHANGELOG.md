@@ -22,6 +22,9 @@
 - Outputting large JSON is much faster. The output buffer now doubles in size when it is full
   rather than growing by 16 KB each time, which needed everything to be copied for every 16
   KB of output.
+- Parsing a dictionary with a large number of keys is much faster. Each key was compared with
+  all of the ones before it to check that it was not repeated, so less than 1 MB of JSON
+  could take many seconds to parse. Finding and removing items by key is faster as well.
 
 ## Fixed
 
