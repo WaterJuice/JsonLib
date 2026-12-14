@@ -314,27 +314,41 @@ JL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//  VerifyHexString
+//  ConvertHexString
 //
-//  Verifies that the string with specified length contains only hex digits 0-9,a-f,A-F
+//  Converts the first StringLength characters of String from hex to a number. This can be up to 8. Returns
+//  JL_STATUS_INVALID_DATA if any of them are not a hex digit (0-9,a-f,A-F).
+//  This does not use sscanf because that starts by finding the end of the string. Here that is the end of the whole
+//  json, so doing that for every escaped character would be very slow.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
-    VerifyHexString
+    ConvertHexString
     (
         char const*     String,
-        size_t          StringLength
+        size_t          StringLength,
+        uint32_t*       pNumber
     )
 {
     JL_STATUS jlStatus = JL_STATUS_SUCCESS;
+    uint32_t number = 0;
 
     for( size_t i=0; i<StringLength; i++ )
     {
-        if(     ( String[i] >= '0' && String[i] <= '9' )
-            ||  ( String[i] >= 'A' && String[i] <= 'F' )
-            ||  ( String[i] >= 'a' && String[i] <= 'f' ) )
+        char const digit = String[i];
+        number <<= 4;
+
+        if( digit >= '0' && digit <= '9' )
         {
-            // A valid hex char
+            number += digit - '0';
+        }
+        else if( digit >= 'a' && digit <= 'f' )
+        {
+            number += digit - 'a' + 10;
+        }
+        else if( digit >= 'A' && digit <= 'F' )
+        {
+            number += digit - 'A' + 10;
         }
         else
         {
@@ -342,6 +356,8 @@ JL_STATUS
             break;
         }
     }
+
+    *pNumber = number;
 
     return jlStatus;
 }
@@ -373,13 +389,10 @@ JL_STATUS
 
     if( StringLength >= 4 )
     {
-        jlStatus = VerifyHexString( String, 4 );
+        uint32_t number = 0;
+        jlStatus = ConvertHexString( String, 4, &number );
         if( JL_STATUS_SUCCESS == jlStatus )
         {
-            // Convert hex to number
-            uint32_t number = 0;
-            sscanf( String, "%4x", &number );
-
             if( number >= 0xD800 && number <= 0xDBFF )
             {
                 // This is the high surrogate of a pair, so we need to be able to get the low surrogate next
@@ -388,12 +401,10 @@ JL_STATUS
                 {
                     if( '\\' == String[4] && 'u' == String[5] )
                     {
-                        jlStatus = VerifyHexString( String+6, 4 );
+                        uint32_t lowSurrogate = 0;
+                        jlStatus = ConvertHexString( String+6, 4, &lowSurrogate );
                         if( JL_STATUS_SUCCESS == jlStatus )
                         {
-                            uint32_t lowSurrogate = 0;
-                            sscanf( String+6, "%4x", &lowSurrogate );
-
                             if( lowSurrogate >= 0xDC00 && lowSurrogate <= 0xDFFF )
                             {
                                 //  Now assemble the surrogate pairs into a single Unicode point
@@ -660,7 +671,7 @@ JL_STATUS
 
                         if( 'x' == nextChar )
                         {
-                            jlStatus = VerifyHexString( String+i+2, 2 );
+                            jlStatus = ConvertHexString( String+i+2, 2, &value );
                         }
                         else if( nextNextChar >= '0' && nextNextChar <= '9' )
                         {
@@ -671,7 +682,6 @@ JL_STATUS
                         {
                             if( 'x' == nextChar )
                             {
-                                sscanf( String+i+2, "%2x", &value );
                                 i += 2;  // skip the digits
                             }
                             jlStatus = JlUnicodeValueToUtf8( value, processedString+strPos, &numUtf8Bytes );

@@ -33,6 +33,8 @@
   could take many seconds to parse. Finding and removing items by key is faster as well.
 - `JlIsObjectNumberHex` now returns a `bool`. It was declared as returning `JL_NUM_TYPE`,
   although the value was always true or false.
+- Parsing strings with a large number of escaped characters (`\uXXXX`) is much faster. Each
+  one took longer the more JSON there was after it.
 
 ## Fixed
 
