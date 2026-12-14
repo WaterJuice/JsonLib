@@ -244,6 +244,40 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  DisplayHelp
+//
+//  Displays the command line options, and the names of all the groups and tests.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+void
+    DisplayHelp
+    (
+        char const*     ProgramName
+    )
+{
+    printf(
+        "Syntax:\n"
+        "  %s [<Group> [<Test>]]\n"
+        "\n"
+        "Runs all of the tests. If Group is specified then only the tests in that group are run. If Test is\n"
+        "specified as well then only that test is run. Upper or lower case does not matter. A name with a\n"
+        "space in it needs to be in quotes.\n"
+        "\n"
+        "  -h, --help    Displays this help\n"
+        "\n",
+        ProgramName );
+
+    for( WjtlGroupList* group=gGroupListHead; group!=NULL; group=group->Next )
+    {
+        printf( "Group: %s\n", group->GroupName );
+        for( WjtlTestList* test=group->TestListHead; test!=NULL; test=test->Next )
+        {
+            printf( "    %s\n", test->TestName );
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -363,7 +397,8 @@ void
 //  Runs the tests that have been registered with WjTestLib_NewGroup and WjTestLib_AddTest. Pass the ArgC and ArgV
 //  that came from command line.
 //  This should be run from main() after the tests have been registered. This provides an interface complete with
-//  help (-h or --help). By default all tests will be run. Command line options allow for testing single groups.
+//  help (-h or --help). By default all tests will be run. The name of a group, or of a group followed by a test, can be
+//  given on the command line to only run that.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 int
     WjTestLib_Run
@@ -372,19 +407,32 @@ int
         char**      ArgV
     )
 {
-    WJTL_STATUS wjtlStatus;
     int retValue;
+    bool help = false;
+    bool invalidOption = ArgC > 3;
 
-    wjtlStatus = RunTests( NULL, NULL );
-
-    if( WJTL_STATUS_SUCCESS == wjtlStatus )
+    for( int i=1; i<ArgC; i++ )
     {
-        // Success
-        retValue = 0;
+        if(     strcmp( ArgV[i], "-h" ) == 0
+            ||  strcmp( ArgV[i], "--help" ) == 0 )
+        {
+            help = true;
+        }
+        else if( '-' == ArgV[i][0] )
+        {
+            invalidOption = true;
+        }
+    }
+
+    if( help || invalidOption )
+    {
+        DisplayHelp( ArgV[0] );
+        retValue = help ? 0 : 1;
     }
     else
     {
-        retValue = 1;
+        WJTL_STATUS wjtlStatus = RunTests( ArgC > 1 ? ArgV[1] : NULL, ArgC > 2 ? ArgV[2] : NULL );
+        retValue = WJTL_STATUS_SUCCESS == wjtlStatus ? 0 : 1;
     }
 
     return retValue;
@@ -393,7 +441,7 @@ int
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  WjTestLib_DisplayResults
 //
-//  Displays the results of the tests to stdout
+//  Displays the results of the tests to stdout. If no tests were run then this does not display anything.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void
     WjTestLib_DisplayResults
@@ -407,6 +455,22 @@ void
     int64_t  TotalMemLeaks = 0;
     uint32_t NumTests = 0;
     uint32_t NumTestFails = 0;
+    uint32_t NumTestsNotRun = 0;
+    bool anyRun = false;
+
+    for( WjtlGroupList* group=gGroupListHead; group!=NULL; group=group->Next )
+    {
+        for( WjtlTestList* test=group->TestListHead; test!=NULL; test=test->Next )
+        {
+            if( test->TestRun ) { anyRun = true; }
+            else                { NumTestsNotRun += 1; }
+        }
+    }
+
+    if( !anyRun )
+    {
+        return;
+    }
 
     printf( "\n\nResults\n-------\n" );
 
@@ -492,7 +556,7 @@ void
     printf( "\n" );
     if( 0 == NumTestFails )
     {
-        printf( "***** SUCCESS - ALL TESTS ******\n" );
+        printf( 0 == NumTestsNotRun ? "***** SUCCESS - ALL TESTS ******\n" : "***** SUCCESS - SELECTED TESTS ******\n" );
     }
     else
     {

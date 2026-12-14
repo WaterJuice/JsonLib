@@ -149,7 +149,8 @@ void
 //  Runs the tests that have been registered with WjTestLib_NewGroup and WjTestLib_AddTest. Passthe ArgC and ArgV
 //  that came from command line.
 //  This should be run from main() after the tests have been registered. This provides an interface complete with
-//  help (-h or --help). By default all tests will be run. Command line options allow for testing single groups.
+//  help (-h or --help). By default all tests will be run. The name of a group, or of a group followed by a test, can be
+//  given on the command line to only run that.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 int
     WjTestLib_Run
@@ -161,7 +162,7 @@ int
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  WjTestLib_DisplayResults
 //
-//  Displays the results of the tests to stdout
+//  Displays the results of the tests to stdout. If no tests were run then this does not display anything.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void
     WjTestLib_DisplayResults

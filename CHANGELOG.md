@@ -1,5 +1,11 @@
 # Unreleased
 
+## Added
+
+- The names of a group, or of a group and a test, can be given to the unit tests on the
+  command line to only run those. `--help` lists them. `WjTestLib` was documented as having
+  this but all options were ignored.
+
 ## Changed
 
 - Anything other than white space (or comments in JSON5) after the end of the JSON is now an
