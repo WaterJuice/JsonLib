@@ -19,7 +19,7 @@
 //  CONSTANTS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-#define BUFFER_GROW_SIZE        ( 16*1024 )         // 16 kB
+#define BUFFER_INITIAL_SIZE     ( 16*1024 )         // 16 kB
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  TYPES
@@ -50,10 +50,10 @@ JlBuffer*
     JlBuffer* newBuffer = JlNew( JlBuffer );
     if( NULL != newBuffer )
     {
-        newBuffer->Buffer = JlAlloc( BUFFER_GROW_SIZE );
+        newBuffer->Buffer = JlAlloc( BUFFER_INITIAL_SIZE );
         if( NULL != newBuffer->Buffer )
         {
-            newBuffer->BufferAllocated = BUFFER_GROW_SIZE;
+            newBuffer->BufferAllocated = BUFFER_INITIAL_SIZE;
             newBuffer->BufferUsed = 0;
         }
         else
@@ -122,15 +122,20 @@ JL_STATUS
         size_t amountLeft = BufferContext->BufferAllocated - BufferContext->BufferUsed;
         if( amountLeft < DataSize )
         {
-            // Grow by whole blocks until the buffer can hold the new data. A single block is not
-            // guaranteed to be enough: DataSize can be larger than BUFFER_GROW_SIZE (e.g. a long
-            // dictionary key added in one call), so loop until it fits.
-            size_t   newSize = BufferContext->BufferAllocated + BUFFER_GROW_SIZE;
-            while( newSize - BufferContext->BufferUsed < DataSize )
+            // Double the size of the buffer until it can hold the new data. Each time it grows everything in it has to
+            // be copied, so if it only grew by a fixed amount then that would become very slow for large outputs.
+            // Doubling once is not guaranteed to be enough as DataSize can be any size.
+            size_t newSize = BufferContext->BufferAllocated;
+            while( newSize - BufferContext->BufferUsed < DataSize  &&  newSize <= SIZE_MAX / 2 )
             {
-                newSize += BUFFER_GROW_SIZE;
+                newSize *= 2;
             }
-            uint8_t* newBuffer = JlRealloc( BufferContext->Buffer, BufferContext->BufferAllocated, newSize );
+
+            uint8_t* newBuffer = NULL;
+            if( newSize - BufferContext->BufferUsed >= DataSize )
+            {
+                newBuffer = JlRealloc( BufferContext->Buffer, BufferContext->BufferAllocated, newSize );
+            }
 
             if( NULL != newBuffer )
             {

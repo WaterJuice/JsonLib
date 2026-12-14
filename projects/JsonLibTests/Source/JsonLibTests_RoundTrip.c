@@ -995,6 +995,49 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestLargeOutput
+//
+//  Tests output that is much larger than the initial size of the output buffer, so that it has to grow several
+//  times. This is done with a lot of small items, and with a large one that needs it to grow by more than double at
+//  once.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestLargeOutput
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    size_t const largeSize = 500000;
+    char* json = WjTestLib_MallocAndZero( largeSize + 100 );
+    JL_ASSERT_NOT_NULL( json );
+    if( NULL != json )
+    {
+        // List of numbers which are all different
+        size_t length = 0;
+        json[length++] = '[';
+        for( int i=100000; length<largeSize; i++ )
+        {
+            length += sprintf( json + length, "%d,", i );
+        }
+        strcpy( json + length - 1, "]" );
+        JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, json, JL_OUTPUT_FLAGS_NONE, json ) );
+
+        // Bare keys are output in one go
+        memset( json, 'a', largeSize );
+        json[0] = '{';
+        strcpy( json + largeSize, ":1}" );
+        JL_ASSERT_SUCCESS( VerifyParseAndOutput( true, json, JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS, json ) );
+
+        WjTestLib_Free( json );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1021,4 +1064,5 @@ void
     WjTestLib_AddTest( TestNegativeZero, "NegativeZero" );
     WjTestLib_AddTest( TestEmptyStrings, "EmptyStrings" );
     WjTestLib_AddTest( TestMaximumDepth, "MaximumDepth" );
+    WjTestLib_AddTest( TestLargeOutput, "LargeOutput" );
 }

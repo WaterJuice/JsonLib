@@ -19,6 +19,9 @@
 - A string containing a UTF-8 character that uses more bytes than it needs is now an error
   when it is output, as that is not valid UTF-8. These were being copied to the output as
   they were, including with `JL_OUTPUT_FLAGS_ASCII` which is meant to only output ASCII.
+- Outputting large JSON is much faster. The output buffer now doubles in size when it is full
+  rather than growing by 16 KB each time, which needed everything to be copied for every 16
+  KB of output.
 
 ## Fixed
 
