@@ -726,7 +726,6 @@ JL_STATUS
 
     if(     NULL != DictionaryObject
         &&  NULL != KeyName
-        &&  0 != KeyName[0]
         &&  NULL != NewObject )
     {
         if( JL_DATA_TYPE_DICTIONARY == DictionaryObject->Type )
@@ -793,8 +792,7 @@ JL_STATUS
     JL_STATUS jlStatus;
 
     if(     NULL != DictionaryObject
-        &&  NULL != KeyName
-        &&  0 != KeyName[0] )
+        &&  NULL != KeyName )
     {
         if( JL_DATA_TYPE_DICTIONARY == DictionaryObject->Type )
         {

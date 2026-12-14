@@ -18,6 +18,7 @@
   control character in it gave invalid JSON, and one crafted to do so could add extra items
   to the dictionary. Keys are now escaped in the same way as strings, including for
   `JL_OUTPUT_FLAGS_ASCII`.
+- An empty string was rejected as a dictionary key, although `{"":1}` is valid JSON.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

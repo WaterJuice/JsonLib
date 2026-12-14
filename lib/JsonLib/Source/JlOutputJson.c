@@ -585,7 +585,7 @@ JL_STATUS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  CanKeyNameBeBare
 //
-//  Returns true if the KeyName can be used as a bare keyword
+//  Returns true if the KeyName can be used as a bare keyword. An empty string can not be.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
@@ -594,8 +594,8 @@ JL_STATUS
         char const*             KeyName
     )
 {
-    bool canBeBare = true;
     size_t length = strlen( KeyName );
+    bool canBeBare = length > 0;
 
     for( size_t i=0; i<length; i++ )
     {

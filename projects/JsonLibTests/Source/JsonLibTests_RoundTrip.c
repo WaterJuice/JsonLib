@@ -629,6 +629,44 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestEmptyKey
+//
+//  Regression: an empty string is a valid key name but was rejected.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestEmptyKey
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"\":1,\"a\":{\"\":[]}}", JL_OUTPUT_FLAGS_NONE, "{\"\":1,\"a\":{\"\":[]}}" ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( true, "{'':1}", JL_OUTPUT_FLAGS_NONE, "{\"\":1}" ) );
+
+    // It can not be a bare keyword as there would be nothing there
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, "{\"\":1,\"a\":2}", JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS, "{\"\":1,a:2}" ) );
+    JlDataObject* object = NULL;
+    JL_ASSERT_STATUS( JlParseJson( "{:1}", &object, NULL ), JL_STATUS_INVALID_DATA );
+    JL_ASSERT_NULL( object );
+
+    // It can be found and removed like any other key, and still can not be repeated or NULL
+    JlDataObject* number = NULL;
+    JL_ASSERT_SUCCESS( JlCreateObject( JL_DATA_TYPE_DICTIONARY, &object ) );
+    JL_ASSERT_SUCCESS( JlAddNumberU64ToDictionaryObject( object, "", 5 ) );
+    JL_ASSERT_STATUS( JlAddNumberU64ToDictionaryObject( object, "", 6 ), JL_STATUS_DICTIONARY_ITEM_REPEATED );
+    JL_ASSERT_STATUS( JlAddNumberU64ToDictionaryObject( object, NULL, 7 ), JL_STATUS_INVALID_PARAMETER );
+    JL_ASSERT_SUCCESS( JlGetObjectFromDictionaryByKey( object, "", &number ) );
+    JL_ASSERT_SUCCESS( JlDetachObjectFromDictionaryObject( object, "" ) );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &number ) );
+    JL_ASSERT_STATUS( JlGetObjectFromDictionaryByKey( object, "", &number ), JL_STATUS_NOT_FOUND );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -649,4 +687,5 @@ void
     WjTestLib_AddTest( TestMarshallUnmarshall, "Marshall/Unmarshall" );
     WjTestLib_AddTest( TestRawUtf8, "RawUtf8" );
     WjTestLib_AddTest( TestKeyEscaping, "KeyEscaping" );
+    WjTestLib_AddTest( TestEmptyKey, "EmptyKey" );
 }
