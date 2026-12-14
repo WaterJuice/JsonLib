@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <float.h>
+#include <locale.h>
 #include "JsonLib.h"
 #include "JsonLibTests.h"
 
@@ -667,6 +668,71 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestLocale
+//
+//  Regression: numbers were read and written using the decimal point of the current locale. So when that was a
+//  comma 1.5 was read as 1, and was written as 1,5 which is not a number in json (and is two numbers in a list).
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestLocale
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct
+    {
+        double      f64;
+        float       f32;
+    } FloatStruct;
+
+    JlMarshallElement map[] = {
+        JlMarshallFloat( FloatStruct, f64, "f64" ),
+        JlMarshallFloat( FloatStruct, f32, "f32" ),
+    };
+
+    // Names of locales that have a comma for the decimal point. They are different on each platform and there might not
+    // be one installed, in which case this still runs but with the default locale.
+    char const* const localeNames[] = { "de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8", "fr_FR.utf8", "German_Germany.1252" };
+    for( size_t i=0; i<NumElements(localeNames); i++ )
+    {
+        if( NULL != setlocale( LC_NUMERIC, localeNames[i] ) )
+        {
+            break;
+        }
+    }
+
+    char const* const numbers = "[1.5,-0.25,1234567.875,1.5e-20,1e+100,3]";
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( false, numbers, JL_OUTPUT_FLAGS_NONE, numbers ) );
+    JL_ASSERT_SUCCESS( VerifyParseAndOutput( true, "[.5,5.,+1.5]", JL_OUTPUT_FLAGS_NONE, "[0.5,5,1.5]" ) );
+
+    FloatStruct theStruct = {0};
+    char* jsonString = NULL;
+    JL_ASSERT_SUCCESS( JlJsonToStruct( "{\"f64\":1.5,\"f32\":-2.75}", map, NumElements(map), &theStruct, NULL ) );
+    JL_ASSERT( 1.5 == theStruct.f64 );
+    JL_ASSERT( -2.75f == theStruct.f32 );
+    JL_ASSERT_SUCCESS( JlStructToJson( &theStruct, map, NumElements(map), false, &jsonString ) );
+    JL_ASSERT( 0 == strcmp( jsonString, "{\"f64\":1.5,\"f32\":-2.75}" ) );
+    JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &jsonString ) );
+
+    // A comma is never a decimal point in json, whatever the locale is
+    JlDataObject* object = NULL;
+    JL_ASSERT_SUCCESS( JlParseJson( "[1,5]", &object, NULL ) );
+    JL_ASSERT( 2 == JlGetListCount( object ) );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+    JL_ASSERT_SUCCESS( JlCreateObject( JL_DATA_TYPE_NUMBER, &object ) );
+    JL_ASSERT_STATUS( JlSetObjectNumberString( object, ",5" ), JL_STATUS_INVALID_DATA );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+
+    // Put back the default
+    JL_ASSERT_NOT_NULL( setlocale( LC_NUMERIC, "C" ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -688,4 +754,5 @@ void
     WjTestLib_AddTest( TestRawUtf8, "RawUtf8" );
     WjTestLib_AddTest( TestKeyEscaping, "KeyEscaping" );
     WjTestLib_AddTest( TestEmptyKey, "EmptyKey" );
+    WjTestLib_AddTest( TestLocale, "Locale" );
 }

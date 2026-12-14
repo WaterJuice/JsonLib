@@ -29,6 +29,9 @@
   everything within it, was not freed.
 - A value that started with `n` but was not `null` could be accepted as a string. For example
   `[nul"]` was parsed as `["ul"]`.
+- Numbers were read and written with the decimal point of the current locale. In an
+  application that set one where it is a comma, such as German, `1.5` was read as `1`, and
+  was written as `1,5` which is not valid JSON.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

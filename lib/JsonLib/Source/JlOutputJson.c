@@ -14,6 +14,7 @@
 #include "JlBuffer.h"
 #include "JlMemory.h"
 #include "JlUnicode.h"
+#include <locale.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -249,6 +250,34 @@ JL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  UseJsonDecimalPoint
+//
+//  Changes the decimal point in a number that was printed by sprintf to '.' which is what json always uses. sprintf
+//  uses the one from the current locale.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+void
+    UseJsonDecimalPoint
+    (
+        char*       NumberString
+    )
+{
+    char const* localePoint = localeconv()->decimal_point;
+
+    if( 0 != strcmp( localePoint, "." ) )
+    {
+        char* point = strstr( NumberString, localePoint );
+        if( NULL != point )
+        {
+            // Note the decimal point may be more than one byte long in some locales
+            char const* fraction = point + strlen( localePoint );
+            *point = '.';
+            memmove( point + 1, fraction, strlen( fraction ) + 1 );
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  OutputNumberObject
 //
 //  Outputs a number object to the json buffer.
@@ -308,6 +337,7 @@ JL_STATUS
             // printing out most numbers. While %.17g would give full precision it will cause simple numbers such
             // as 2.1 to print as 2.1000000000000001 due to the limitations of the floating point format.
             sprintf( numString, "%.16g", numF64 );
+            UseJsonDecimalPoint( numString );
         }
     }
     else

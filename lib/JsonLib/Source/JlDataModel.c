@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <float.h>
+#include <locale.h>
 #include <math.h>
 
 #ifndef _MSC_VER
@@ -226,6 +227,73 @@ JlDataObject*
     }
 
     return retObject;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  ConvertStringToDouble
+//
+//  Converts a string to a double. Numbers in json always have '.' as the decimal point, but strtod uses the one
+//  from the current locale. If that is something else then it is swapped in first.
+//  Returns JL_STATUS_INVALID_DATA if the string is not a number.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JL_STATUS
+    ConvertStringToDouble
+    (
+        char const*     NumberString,
+        double*         pNumber
+    )
+{
+    JL_STATUS jlStatus = JL_STATUS_SUCCESS;
+    char const* string = NumberString;
+    char* localeString = NULL;
+    char const* localePoint = localeconv()->decimal_point;
+
+    if( 0 != strcmp( localePoint, "." ) )
+    {
+        char const* point = strchr( NumberString, '.' );
+        if( NULL != strstr( NumberString, localePoint ) )
+        {
+            // This would be a number to strtod but it is not one in json.
+            jlStatus = JL_STATUS_INVALID_DATA;
+        }
+        else if( NULL != point )
+        {
+            // Note the decimal point may be more than one byte long in some locales
+            size_t pointIndex = point - NumberString;
+            size_t localePointLength = strlen( localePoint );
+            localeString = JlAlloc( strlen( NumberString ) + localePointLength + 1 );
+            if( NULL != localeString )
+            {
+                memcpy( localeString, NumberString, pointIndex );
+                memcpy( localeString + pointIndex, localePoint, localePointLength );
+                strcpy( localeString + pointIndex + localePointLength, point + 1 );
+                string = localeString;
+            }
+            else
+            {
+                jlStatus = JL_STATUS_OUT_OF_MEMORY;
+            }
+        }
+    }
+
+    if( JL_STATUS_SUCCESS == jlStatus )
+    {
+        char* endPtr = NULL;
+        *pNumber = strtod( string, &endPtr );
+        if( endPtr == string )
+        {
+            jlStatus = JL_STATUS_INVALID_DATA;
+        }
+    }
+
+    if( NULL != localeString )
+    {
+        JlFree( localeString );
+        localeString = NULL;
+    }
+
+    return jlStatus;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -573,20 +641,24 @@ JL_STATUS
         {
             // Try to convert the number as a float
             double f64 = 0.0;
-            converted = sscanf( NumberString, "%lg", &f64 );
-            if( 1 == converted )
+            jlStatus = ConvertStringToDouble( NumberString, &f64 );
+            if( JL_STATUS_SUCCESS == jlStatus )
             {
                 double a_inf = DBL_MAX * 2.0;
                 double a_ninf = DBL_MAX * -2.0;
 
-                // Success is already indicated by converted==1; a parsed value of 0.0 is a valid
-                // number (e.g. "0.0", "-0.0", "0e5") and must not be rejected. inf/nan are routed
-                // to the dedicated handling below so they get the library's canonical representation.
+                // A parsed value of 0.0 is a valid number (e.g. "0.0", "-0.0", "0e5") and must not be
+                // rejected. inf/nan are routed to the dedicated handling below so they get the
+                // library's canonical representation.
                 if(     !isnan( f64 )
                     &&  a_inf != f64
                     &&  a_ninf != f64 )
                 {
                     jlStatus = JlSetObjectNumberF64( NumberObject, f64 );
+                }
+                else
+                {
+                    jlStatus = JL_STATUS_INVALID_DATA;
                 }
             }
         }
