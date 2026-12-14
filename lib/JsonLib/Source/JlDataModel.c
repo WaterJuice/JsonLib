@@ -1048,8 +1048,17 @@ JL_STATUS
         if(     JL_DATA_TYPE_NUMBER == NumberObject->Type
             &&  JL_NUM_TYPE_UNSIGNED == NumberObject->Number.Type )
         {
-            // Positive integers will always be stored as unsigned, even if they were added as signed number
+            // Number stored as an unsigned integer. Easy.
             *pNumber64 = NumberObject->Number.u64;
+            jlStatus = JL_STATUS_SUCCESS;
+        }
+        else if(     JL_DATA_TYPE_NUMBER == NumberObject->Type
+            &&  JL_NUM_TYPE_SIGNED == NumberObject->Number.Type
+            &&  NumberObject->Number.s64 >= 0 )
+        {
+            // Number is stored as a signed number but it is not negative so it can be represented in an unsigned
+            // 64 bit number
+            *pNumber64 = (uint64_t)NumberObject->Number.s64;
             jlStatus = JL_STATUS_SUCCESS;
         }
         else if( JL_DATA_TYPE_NUMBER == NumberObject->Type )

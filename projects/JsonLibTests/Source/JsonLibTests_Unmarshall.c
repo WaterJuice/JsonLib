@@ -1975,6 +1975,52 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestUnmarshallSignedIntoUnsigned
+//
+//  Regression: a positive number that had been set as a signed number could not be read as an unsigned one. This
+//  does not happen with numbers that are parsed from json, as they are always unsigned if they are positive.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestUnmarshallSignedIntoUnsigned
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+    JlDataObject* object = NULL;
+    uint64_t u64 = 0;
+
+    int64_t const positiveNumbers[] = { 0, 1, INT64_MAX };
+    for( size_t i=0; i<NumElements(positiveNumbers); i++ )
+    {
+        JL_ASSERT_SUCCESS( JlCreateNumberS64Object( positiveNumbers[i], &object ) );
+        JL_ASSERT_SUCCESS( JlGetObjectNumberU64( object, &u64 ) );
+        JL_ASSERT( (uint64_t)positiveNumbers[i] == u64 );
+        JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+    }
+
+    JL_ASSERT_SUCCESS( JlCreateNumberS64Object( -1, &object ) );
+    JL_ASSERT_STATUS( JlGetObjectNumberU64( object, &u64 ), JL_STATUS_VALUE_OUT_OF_RANGE );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+
+    // From one struct to another using a JlDataObject without converting it to a string
+    typedef struct { int16_t Num; } SignedStruct;
+    typedef struct { uint32_t Num; } UnsignedStruct;
+    JlMarshallElement mapSigned[] = { JlMarshallSigned( SignedStruct, Num, "num" ) };
+    JlMarshallElement mapUnsigned[] = { JlMarshallUnsigned( UnsignedStruct, Num, "num" ) };
+    SignedStruct signedStruct = { 1234 };
+    UnsignedStruct unsignedStruct = {0};
+
+    JL_ASSERT_SUCCESS( JlMarshallFromStructToNewDataObject( &signedStruct, mapSigned, 1, &object ) );
+    JL_ASSERT_SUCCESS( JlUnmarshallToStruct( object, mapUnsigned, 1, &unsignedStruct, NULL ) );
+    JL_ASSERT( 1234 == unsignedStruct.Num );
+    JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -2008,4 +2054,5 @@ void
     WjTestLib_AddTest( TestUnmarshallZeroAndNegativeFloats, "ZeroAndNegativeFloats" );
     WjTestLib_AddTest( TestUnmarshallSurrogatePairs, "SurrogatePairs" );
     WjTestLib_AddTest( TestUnmarshallSingleValueForArray, "SingleValueForArray" );
+    WjTestLib_AddTest( TestUnmarshallSignedIntoUnsigned, "SignedIntoUnsigned" );
 }
