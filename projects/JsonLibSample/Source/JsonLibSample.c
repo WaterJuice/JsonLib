@@ -128,11 +128,15 @@ bool
         }
         else
         {
-            // Failed to read file
+            // Failed to write file
             success = false;
         }
 
-        fclose( file );
+        if( 0 != fclose( file ) )
+        {
+            // The last of the data is only written when it is closed
+            success = false;
+        }
     }
     else
     {

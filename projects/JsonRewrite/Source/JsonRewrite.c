@@ -214,8 +214,13 @@ main
                 jlStatus = JlOutputJsonEx( jsonObject, outputFlags, &outputJsonString );
                 if( JL_STATUS_SUCCESS == jlStatus )
                 {
-                    // Print out the new formatted Json.
-                    printf( "%s", outputJsonString );
+                    // Print out the new formatted Json. This gets buffered, so it has to be flushed to find out if it
+                    // could be written. The error goes to stderr as stdout is not working.
+                    if( printf( "%s", outputJsonString ) < 0  ||  0 != fflush( stdout ) )
+                    {
+                        fprintf( stderr, "Failed to write output\n" );
+                        result = 5;
+                    }
 
                     JlFreeJsonStringBuffer( &outputJsonString );
                 }

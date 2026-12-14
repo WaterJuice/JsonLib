@@ -90,6 +90,8 @@
 - `JsonLibSample` replaced an existing file with a new one if it could not read it. It now
   only creates a new file when there isn't one there.
 - `JsonRewrite` did not accept the same option being used twice in a row.
+- `JsonRewrite` and `JsonLibSample` did not report an error if the output could not be
+  written, for example because the disk was full.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
