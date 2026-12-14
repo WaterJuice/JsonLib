@@ -42,7 +42,7 @@ static uint64_t     gTotalNumFrees = 0;
 //  with this allocation, so the unit test library will be able to detect memory leaks.
 //  Register this test function with your library to use as the allocation function in order to have memory leak
 //  checking available.
-//  You must also register WjTesLib_Free
+//  You must also register WjTestLib_Free
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void*
     WjTestLib_Calloc
@@ -66,7 +66,7 @@ void*
 //  with this allocation, so the unit test library will be able to detect memory leaks.
 //  Register this test function with your library to use as the allocation function in order to have memory leak
 //  checking available.
-//  You must also register WjTesLib_Free
+//  You must also register WjTestLib_Free
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void*
     WjTestLib_Malloc
@@ -89,7 +89,7 @@ void*
 //  with this allocation, so the unit test library will be able to detect memory leaks.
 //  Register this test function with your library to use as the allocation function in order to have memory leak
 //  checking available.
-//  You must also register WjTesLib_Free
+//  You must also register WjTestLib_Free
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void*
     WjTestLib_MallocAndZero

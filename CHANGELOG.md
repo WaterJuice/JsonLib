@@ -110,6 +110,11 @@
   when indenting, and `JL_OUTPUT_FLAGS_ASCII` was missing from the list of flags. It also
   said that everything in JSON5 is accepted, and now lists what is not.
 
+## Removed
+
+- `Include/WjTestLib_Memory.c` from `WjTestLib`, an unfinished early copy of
+  `Source/WjTestLib.c`. It was not part of the build.
+
 # JsonLib - 1.1.0 - 2026-07-12
 
 ## Added
