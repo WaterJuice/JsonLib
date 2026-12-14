@@ -2,10 +2,10 @@
 //  JsonLib
 //
 //  This module provides the core memory allocation functions. They rely on macros JlAlloc and JlFree. These are
-//  by default defined in JsonLib.h as calloc and free. However they can be defined as anything else with the same
-//  prototype by defining the macros JlAlloc and JlFree in a header file and then setting a global project define of
-//  JL_INCLUDE_H to point to that file. This will allow the use of a different memory allocator, as long as the
-//  prototype matches calloc and free.
+//  by default defined in JsonLib.h using calloc and free. However they can be defined as anything else by defining the
+//  macros JlAlloc and JlFree in a header file and then setting a global project define of JL_INCLUDE_H to point to that
+//  file. This will allow the use of a different memory allocator. JlAlloc takes just the size and must return memory
+//  that is set to zero, the same as calloc(size,1). JlFree is the same as free.
 //
 //  This is free and unencumbered software released into the public domain - November 2019 waterjuice.org
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

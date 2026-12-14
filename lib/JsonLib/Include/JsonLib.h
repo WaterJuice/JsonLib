@@ -12,8 +12,8 @@
 //
 //  By default this library will use calloc and free from standard lib for memory allocation functions. This can be
 //  changed by defining the macros JlAlloc and JlFree in a header file and then setting a global project define of
-//  JL_INCLUDE_H to point to that file. This will allow the use of a different memory allocator, as long as the
-//  prototype matches calloc and free.
+//  JL_INCLUDE_H to point to that file. This will allow the use of a different memory allocator. JlAlloc takes just the
+//  size and must return memory that is set to zero, the same as calloc(size,1). JlFree is the same as free.
 //
 //  This is free and unencumbered software released into the public domain - November 2019 waterjuice.org
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -25,6 +25,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include <stdint.h>
+#include <stdlib.h>         // For calloc and free, which are used by the default JlAlloc and JlFree
 #include "JlStatus.h"
 #include "JlMarshallTypes.h"
 #include "JlDataModel.h"

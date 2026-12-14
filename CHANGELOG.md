@@ -94,6 +94,8 @@
   written, for example because the disk was full.
 - `JsonLibSample` used a NULL pointer as a string if there was no name in the file, and did
   not free the memory that it read the file into.
+- `JsonLib.h` did not include `stdlib.h`, which the default `JlAlloc` and `JlFree` need.
+  Using either of them in a file that did not include it itself gave a compile error.
 
 # JsonLib - 1.1.0 - 2026-07-12
 
