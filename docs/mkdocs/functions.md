@@ -23,8 +23,8 @@ JL_STATUS
 Parses a JSON5 document in `JsonString` and unmarshals the data into `Structure` using the mapping in
 `StructDescription`. Items in the JSON that have no mapping are ignored.
 
-The JSON must have a dictionary as its root object. All JSON5 syntax is accepted. If an error occurs in
-parsing or unmarshalling, an error value is returned and `*pErrorAtPos` is set to the approximate
+The JSON must have a dictionary as its root object. JSON5 syntax is accepted, apart from a few things listed
+in [JSON5 support](#json5-support). If an error occurs in parsing or unmarshalling, an error value is returned and `*pErrorAtPos` is set to the approximate
 character position.
 
 This function deallocates any existing values within the struct that are being replaced with new JSON
@@ -105,8 +105,8 @@ JL_STATUS
 ```
 
 The extended form of `JlStructToJson`. `OutputFlags` is a set of bit flags controlling the output; with
-no flags set, unformatted JSON is produced. Flags can be combined. Every flag with `J5` in its name
-produces output that requires a JSON5 parser to read.
+no flags set, unformatted JSON is produced. Flags can be combined. Flags with `J5` in their name allow the
+output to contain things that require a JSON5 parser to read.
 
 | Flag | Effect |
 | --- | --- |
@@ -114,7 +114,7 @@ produces output that requires a JSON5 parser to read.
 | `JL_OUTPUT_FLAGS_INDENT` | Insert spaces and new lines to make the layout readable. |
 | `JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS` | Use bare keywords in dictionaries when possible. |
 | `JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES` | Use single quotes instead of double quotes for strings. |
-| `JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS` | Place a trailing comma in lists and dictionaries (if indenting is chosen). |
+| `JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS` | Place a trailing comma in lists and dictionaries. |
 | `JL_OUTPUT_FLAGS_J5_ALLOW_HEX` | Allow hex numbers to be written if they are marked as hex in the mapping. |
 
 If any of the `J5` flags is set, a floating point value of infinity or NaN is output as `Infinity`,
@@ -153,3 +153,16 @@ deallocate the structure itself (which may be a stack variable).
 
 This uses `JlFree` to deallocate items, so all pointers must be allocated and not pointing to static or
 constant data.
+
+## JSON5 support
+
+All JSON5 syntax is accepted except for these:
+
+* A key that is not in quotes can only contain ASCII letters, numbers, `_`, and `$`. It can not contain other letters, or
+  start with an escape sequence.
+* The only Unicode space characters that are accepted are the non-breaking space, the line and paragraph separators, and
+  the byte order mark.
+* A `//` comment only ends at a line feed, so not at a carriage return on its own.
+* Hex numbers can have up to 16 digits, and other numbers must fit in a `double`.
+
+The names `inf` and `nan` are accepted as well as `Infinity` and `NaN`, in upper or lower case.

@@ -917,6 +917,7 @@ JL_STATUS
 //  Outputs JSON representing the JlDataObject. OutputFlags controls the output. If no flags are set then Json1
 //  without formatting will be output. Flags can be combined.
 //  Possible flags:
+//      JL_OUTPUT_FLAGS_ASCII - All non-ascii characters will be escaped.
 //      JL_OUTPUT_FLAGS_INDENT - Spaces and new lines will be inserted to make the layout readable.
 //      JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS - Bare keywords will be used in dictionaries when possible
 //      JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES - Use single quotes instead of double quotes for strings.

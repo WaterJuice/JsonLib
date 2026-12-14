@@ -55,8 +55,8 @@ JlJsonToStruct
 This will parse a JSON5 document in `JsonString` and unmarshall the data into the struct `Structure` using the
 mapping defined in `StructDescription`. Items in the JSON that do not have a mapping are simply ignored.
 
-The JSON must have a dictionary as its root object. All JSON5 allowed syntax is accepted. If an error occurs
-in the parsing or the unmarshalling an error value is returned and `*pErrorAtPos` will be set to the approximate
+The JSON must have a dictionary as its root object. JSON5 syntax is accepted, apart from a few things that are listed
+in [JSON5 support](#json5-support). If an error occurs in the parsing or the unmarshalling an error value is returned and `*pErrorAtPos` will be set to the approximate
 character position.
 
 This function will deallocate any existing values within the struct that are being replaced with the new Json
@@ -66,7 +66,7 @@ at all use `JlJsonToStructEx`.
 If the unmarshalling fails then every allocation in the struct is deallocated, including those that were already there.
 If it is the parsing that fails then the struct is not changed.
 
-This function will allow JSON5 input. To restrict to strict JSON use `JlJsonStructToStruct`
+This function will allow JSON5 input. To restrict to strict JSON use `JlJsonToStructEx` with `AllowJson5` false.
 
 The mapping type `JlMarshallElement` is described later in this guide.
 
@@ -142,13 +142,14 @@ JlStructToJsonEx
 This extended function provides same capability as `JlStructToJson` with additional options.
 
 `OutputFlags` is a set of bit flags that control the output. If no flags are set then JSON without formatting will be
-output. Flags can be combined. All flags with J5 in the name will cause the output to require JSON5 parsing to read.
+output. Flags can be combined. Flags with J5 in the name allow the output to have things in it that require JSON5 parsing
+to read.
 
     * `JL_OUTPUT_FLAGS_ASCII` - All non-ascii characters will be escaped.
     * `JL_OUTPUT_FLAGS_INDENT` - Spaces and new lines will be inserted to make the layout readable.
     * `JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS` - Bare keywords will be used in dictionaries when possible.
     * `JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES` - Use single quotes instead of double quotes for strings.
-    * `JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS` - Place a trailing comma in lists and dictionaries IF indenting is chosen.
+    * `JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS` - Place a trailing comma in lists and dictionaries.
     * `JL_OUTPUT_FLAGS_J5_ALLOW_HEX` - Allow hex numbers to be written if they are marked as hex in mapping.
 
 If any of the J5 flags are set then a floating point value of infinity or NaN will be output as `Infinity`, `-Infinity`,
@@ -187,6 +188,20 @@ structure itself (as it may be a stack variable).
 
 This will use JlFree to deallocate any items. All pointers must be allocated and not pointing to static or constant
 data.
+
+JSON5 support
+-------------
+
+All JSON5 syntax is accepted except for these:
+
+* A key that is not in quotes can only contain ASCII letters, numbers, `_`, and `$`. It can not contain other letters, or
+  start with an escape sequence.
+* The only Unicode space characters that are accepted are the non-breaking space, the line and paragraph separators, and
+  the byte order mark.
+* A `//` comment only ends at a line feed, so not at a carriage return on its own.
+* Hex numbers can have up to 16 digits, and other numbers must fit in a `double`.
+
+The names `inf` and `nan` are accepted as well as `Infinity` and `NaN`, in upper or lower case.
 
 JlMarshallElement Mapping
 =========================

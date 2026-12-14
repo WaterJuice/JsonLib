@@ -99,6 +99,10 @@
 - `JsonLib.h` did not include `stdlib.h`, which the default `JlAlloc` and `JlFree` need.
   Using either of them in a file that did not include it itself gave a compile error.
 - `JL_VERSION` and `JL_VERSION_STR` were still set to 1.0.0 in the 1.1.0 release.
+- Several errors in the documentation. The function for parsing strict JSON was given a name
+  that does not exist (it is `JlJsonToStructEx`), trailing commas were said to only be used
+  when indenting, and `JL_OUTPUT_FLAGS_ASCII` was missing from the list of flags. It also
+  said that everything in JSON5 is accepted, and now lists what is not.
 
 # JsonLib - 1.1.0 - 2026-07-12
 

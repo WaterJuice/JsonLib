@@ -1689,10 +1689,11 @@ JL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//  JlGetObjectDictionaryByKey
+//  JlGetObjectFromDictionaryByKey
 //
 //  Gets an object from a dictionary based on key name.
-//  Returns JL_STATUS_NOT_FOUND if the key does not exist in the dictionary
+//  Returns JL_STATUS_NOT_FOUND if the key does not exist in the dictionary.
+//  Returns JL_STATUS_WRONG_TYPE if DictionaryObject is not a dictionary.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlGetObjectFromDictionaryByKey

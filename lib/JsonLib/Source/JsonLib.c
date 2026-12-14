@@ -56,7 +56,7 @@ JL_STATUS
 //  at all use JlJsonToStructEx with IgnoreExistingValuesInStruct true
 //  If the unmarshalling fails then every allocation in the struct is deallocated, including those that were already
 //  there.
-//  This function will allow Json5 input. To restrict to Json1 use JlJsonStructToStruct
+//  This function will allow Json5 input. To restrict to Json1 use JlJsonToStructEx with AllowJson5 false
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlJsonToStruct

@@ -64,7 +64,7 @@
 //  TYPES
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// The flags control the output. All flags with J5 will cause the output to require Json5 parsing to read.
+// The flags control the output. Flags with J5 allow the output to have things in it that require Json5 parsing to read.
 typedef uint64_t JL_OUTPUT_FLAGS;
 #define JL_OUTPUT_FLAGS_NONE                    ((JL_OUTPUT_FLAGS) 0x0 )
 #define JL_OUTPUT_FLAGS_ASCII                   ((JL_OUTPUT_FLAGS) 0x1 )
@@ -152,10 +152,11 @@ JL_STATUS
 //  Outputs JSON representing the JlDataObject. OutputFlags controls the output. If no flags are set then Json1
 //  without formatting will be output. Flags can be combined.
 //  Possible flags:
+//      JL_OUTPUT_FLAGS_ASCII - All non-ascii characters will be escaped.
 //      JL_OUTPUT_FLAGS_INDENT - Spaces and new lines will be inserted to make the layout readable.
 //      JL_OUTPUT_FLAGS_J5_USE_BARE_KEYWORDS - Bare keywords will be used in dictionaries when possible
 //      JL_OUTPUT_FLAGS_J5_SINGLE_QUOTES - Use single quotes instead of double quotes for strings.
-//      JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS - Place a trailing comma in lists and dictionaries IF indenting is chosen.
+//      JL_OUTPUT_FLAGS_J5_TRAILING_COMMAS - Place a trailing comma in lists and dictionaries.
 //      JL_OUTPUT_FLAGS_J5_ALLOW_HEX - Allow hex numbers to be written if they are marked as hex in data object
 //  Infinity and NaN can only be output if at least one of the J5 flags is set, as json has no way to represent them.
 //  Without one of those this returns JL_STATUS_INVALID_DATA if there is a number with either of those values.
@@ -275,7 +276,7 @@ JL_STATUS
 //  at all use JlJsonToStructEx with IgnoreExistingValuesInStruct true
 //  If the unmarshalling fails then every allocation in the struct is deallocated, including those that were already
 //  there.
-//  This function will allow Json5 input. To restrict to Json1 use JlJsonStructToStruct
+//  This function will allow Json5 input. To restrict to Json1 use JlJsonToStructEx with AllowJson5 false
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 JL_STATUS
     JlJsonToStruct
