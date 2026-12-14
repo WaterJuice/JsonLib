@@ -1868,6 +1868,113 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestUnmarshallSingleValueForArray
+//
+//  Regression: a single value given for an array field was accepted if it was the same type as the elements of the
+//  array. The value was written over the pointer to the array, and then freed as if it was one. It must be rejected, and
+//  nothing written to the struct.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestUnmarshallSingleValueForArray
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    typedef struct
+    {
+        uint64_t    Num;
+    } SubStruct;
+
+    typedef struct
+    {
+        uint64_t*   Nums;
+        size_t      NumsCount;
+        double*     Floats;
+        size_t      FloatsCount;
+        bool*       Bools;
+        size_t      BoolsCount;
+        char**      Strs;
+        size_t      StrsCount;
+        SubStruct*  Subs;
+        size_t      SubsCount;
+
+        uint64_t    FixNums [2];
+        size_t      FixNumsCount;
+        char*       FixStrs [2];
+        size_t      FixStrsCount;
+        SubStruct   FixSubs [2];
+        size_t      FixSubsCount;
+    } TheStruct;
+
+    JlMarshallElement mapSub[] =
+    {
+        JlMarshallUnsigned( SubStruct, Num, "Num" ),
+    };
+
+    JlMarshallElement map[] =
+    {
+        JlMarshallUnsignedArray( TheStruct, Nums, NumsCount, "Nums" ),
+        JlMarshallFloatArray( TheStruct, Floats, FloatsCount, "Floats" ),
+        JlMarshallBoolArray( TheStruct, Bools, BoolsCount, "Bools" ),
+        JlMarshallStringArray( TheStruct, Strs, StrsCount, "Strs" ),
+        JlMarshallStructArray( TheStruct, Subs, SubsCount, "Subs", SubStruct, mapSub, NumElements(mapSub) ),
+        JlMarshallUnsignedFixedArray( TheStruct, FixNums, FixNumsCount, "FixNums" ),
+        JlMarshallStringFixedArray( TheStruct, FixStrs, FixStrsCount, "FixStrs" ),
+        JlMarshallStructFixedArray( TheStruct, FixSubs, FixSubsCount, "FixSubs", SubStruct, mapSub, NumElements(mapSub) ),
+    };
+    uint32_t const mapCount = NumElements(map);
+
+    TheStruct theStruct = {0};
+    size_t errorAtPos = 0;
+
+    // Allocated arrays. The pointer to the array must not be set from the value. (The first number is 0x4141414141414141)
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"Nums\":4702111234474983745}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 8 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.Nums );
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"Floats\":1.5}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 10 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.Floats );
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"Bools\":true}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 9 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.Bools );
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"Strs\":\"abc\"}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 8 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.Strs );
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"Subs\":{\"Num\":1}}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 8 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.Subs );
+
+    // A null is a string with no value, so it is not valid for an array of strings either
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"Strs\":null}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 8 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.Strs );
+
+    // Fixed arrays. The first element must not be set from the value.
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"FixNums\":1}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 11 == errorAtPos );
+    JL_ASSERT( 0 == theStruct.FixNums[0] );
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"FixStrs\":\"abc\"}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 11 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.FixStrs[0] );
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"FixSubs\":{\"Num\":1}}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 11 == errorAtPos );
+    JL_ASSERT( 0 == theStruct.FixSubs[0].Num );
+
+    // An array already in the struct must be deallocated, as it is for any other error
+    JL_ASSERT_SUCCESS( JlJsonToStruct( "{\"Strs\":[\"a\",\"b\"]}", map, mapCount, &theStruct, &errorAtPos ) );
+    JL_ASSERT( 2 == theStruct.StrsCount );
+    JL_ASSERT_STATUS( JlJsonToStruct( "{\"Strs\":\"abc\"}", map, mapCount, &theStruct, &errorAtPos ), JL_STATUS_WRONG_TYPE );
+    JL_ASSERT( 8 == errorAtPos );
+    JL_ASSERT_NULL( theStruct.Strs );
+    JL_ASSERT( 0 == theStruct.StrsCount );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1900,4 +2007,5 @@ void
     WjTestLib_AddTest( TestUnmarshallBinary, "BinaryData" );
     WjTestLib_AddTest( TestUnmarshallZeroAndNegativeFloats, "ZeroAndNegativeFloats" );
     WjTestLib_AddTest( TestUnmarshallSurrogatePairs, "SurrogatePairs" );
+    WjTestLib_AddTest( TestUnmarshallSingleValueForArray, "SingleValueForArray" );
 }

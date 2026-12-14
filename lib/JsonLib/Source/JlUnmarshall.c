@@ -764,7 +764,7 @@ JL_STATUS
                     }
                 }
             }
-            else if( currentItem->Type == objectType )
+            else if( !currentItem->IsArray && currentItem->Type == objectType )
             {
                 if( currentItem->IsBase64 )
                 {
@@ -778,7 +778,8 @@ JL_STATUS
             }
             else
             {
-                // Wrong type
+                // Wrong type. This includes a single value given for an array field. For an array, Type is the type of its
+                // elements, so the value can match that, but the field is not an element and must not be written to as one.
                 jlStatus = JL_STATUS_WRONG_TYPE;
                 if( NULL != pErrorAtPos )
                 {

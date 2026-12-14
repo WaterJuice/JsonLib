@@ -1,3 +1,13 @@
+# Unreleased
+
+## Fixed
+
+- A single value given for an array field was accepted if it was the same type as the array's
+  elements, and was written over the pointer to the array. This let the JSON choose an
+  address that was then freed, and a dictionary given for an array of structs could write
+  past the end of the struct. It now returns `JL_STATUS_WRONG_TYPE`. A `null` given for an
+  array of strings was also accepted, and is now rejected in the same way. (#1)
+
 # JsonLib - 1.1.0 - 2026-07-12
 
 ## Added
