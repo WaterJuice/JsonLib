@@ -1,4 +1,4 @@
-# Unreleased
+# JsonLib - 1.2.0 - 2026-12-15
 
 ## Added
 
