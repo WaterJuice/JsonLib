@@ -35,6 +35,8 @@
   although the value was always true or false.
 - Parsing strings with a large number of escaped characters (`\uXXXX`) is much faster. Each
   one took longer the more JSON there was after it.
+- `\'` in a string or key is now an error in strict mode, as JSON does not allow a single
+  quote to be escaped. It is still accepted when parsing JSON5.
 
 ## Fixed
 

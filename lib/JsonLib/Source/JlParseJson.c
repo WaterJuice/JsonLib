@@ -620,8 +620,9 @@ JL_STATUS
                         processedString[strPos] = '\"';
                         strPos += 1;
                     }
-                    else if( '\'' == nextChar )
+                    else if( IsJson5 && '\'' == nextChar )
                     {
+                        // Only json5 allows a single quote to be escaped
                         processedString[strPos] = '\'';
                         strPos += 1;
                     }

@@ -158,6 +158,7 @@ WJTL_STATUS
     {
         JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "'SingleString'", "SingleString" ) );
         JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "'Single\"String'", "Single\"String" ) );
+        JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"It\\'s\"", "It's" ) );
         JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"Split\\\nString\"", "SplitString" ) );  // escaped new line in string
         JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"Split\\\r\\\nString\"", "SplitString" ) );  // fully escaped cr and lf in string
         JL_ASSERT_SUCCESS( VerifyJsonParsesAsStringObject( IsJson5, "\"Windows\\\r\nNewLine\"", "WindowsNewLine" ) );  // windows escaped crlf
@@ -194,6 +195,8 @@ WJTL_STATUS
         JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\0\"", 5 ) );
         JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\Ud83d\\Ude01\"", 5 ) );    // uppercase \U
         JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"Tab\tString\"", 4 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\'6789\"", 5 ) );
+        JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "{\"it\\'s\":1}", 1 ) );       // in a key
     }
     JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\ud83dXX\"", 5 ) ); // Too short for second surrogate
     JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( IsJson5, "\"1234\\ud83dXXXXXXX\"", 5 ) ); // Missing second surrogate
