@@ -1801,6 +1801,72 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestBareWordKeys
+//
+//  Regression: a json5 bare word (a key that is not in quotes) could not start with an escaped character, although it
+//  could have one anywhere else.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestBareWordKeys
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+    JlDataObject* object = NULL;
+    size_t errorAtPos = 100;
+
+    // An escaped character at the start, on its own and with others after it
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{\\u0041:1}", "{\"A\":1}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{\\u0061bc:1,\\u0064\\u0065f:2}", "{\"abc\":1,\"def\":2}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{\\u005f:1,\\u0024:2,\\u005F1:3}", "{\"_\":1,\"$\":2,\"_1\":3}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{\\u004a:1,\\u004B:2}", "{\"J\":1,\"K\":2}" ) );       // Hex digits of either case
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{\\u00e9t\\u00e9:1}", "{\"\xC3\xA9t\xC3\xA9\":1}" ) );     // Letters outside ASCII
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( " { \\u0041 : 1 , \\u0042/* c */:2}", "{\"A\":1,\"B\":2}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{a:{\\u0062:[{\\u0063:1}]}}", "{\"a\":{\"b\":[{\"c\":1}]}}" ) );
+
+    // It is the same key as when it is not escaped
+    JL_ASSERT_STATUS( JlParseJson( "{A:1,\\u0041:2}", &object, &errorAtPos ), JL_STATUS_DICTIONARY_ITEM_REPEATED );
+    JL_ASSERT_NULL( object );
+    JL_ASSERT( 5 == errorAtPos );
+
+    // It has to be a character that a bare word can start with
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u0031:1}", 1 ) );         // A digit
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u0031a:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u0020:1}", 1 ) );         // Space
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u003a:1}", 1 ) );         // Colon
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u0000:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u007f:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{a:1,\\u0031:2}", 5 ) );
+
+    // It has to be \u and four hex digits, as no other escape is allowed
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\na:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\\\a:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\\"a:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\'a:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\x41:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\U0041:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u004:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u004g:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\}", 1 ) );
+
+    // The json ends part way through it
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\\u004", 1 ) );
+
+    // An escaped character is not a bare word anywhere else, and there are no bare words in json
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "[\\u0041]", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{a:\\u0041}", 3 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( false, "{\\u0041:1}", 1 ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1838,4 +1904,5 @@ void
     WjTestLib_AddTest( TestNumberGrammar, "Number grammar" );
     WjTestLib_AddTest( TestJson5Strings, "Json5 strings" );
     WjTestLib_AddTest( TestCommentLineEndings, "Comment line endings" );
+    WjTestLib_AddTest( TestBareWordKeys, "Bare word keys" );
 }

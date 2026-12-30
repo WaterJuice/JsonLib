@@ -158,8 +158,8 @@ constant data.
 
 All JSON5 syntax is accepted except for these:
 
-* A key that is not in quotes can only contain ASCII letters, numbers, `_`, and `$`. It can not contain other letters, or
-  start with an escape sequence.
+* A key that is not in quotes can only contain ASCII letters, numbers, `_`, and `$`. Any other letter has to be escaped,
+  such as `\u00e9`, or the key put in quotes.
 * The only Unicode space characters that are accepted are the non-breaking space, the line and paragraph separators, and
   the byte order mark.
 * Hex numbers can have up to 16 digits, and other numbers must fit in a `double`.

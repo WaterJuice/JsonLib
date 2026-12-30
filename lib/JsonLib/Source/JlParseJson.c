@@ -554,6 +554,27 @@ JL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  IsBareWordChar
+//
+//  Returns true if Character can be in a json5 bare word, which is a key that is not in quotes. These are the ASCII
+//  letters, '_', and '$'. The digits are as well, unless IsFirst is true as a bare word can not start with one.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+bool
+    IsBareWordChar
+    (
+        uint32_t            Character,
+        bool                IsFirst
+    )
+{
+    return     ( Character >= 'a' && Character <= 'z' )
+            || ( Character >= 'A' && Character <= 'Z' )
+            || '_' == Character
+            || '$' == Character
+            || ( !IsFirst && Character >= '0' && Character <= '9' );
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  ParseString
 //
 //  Parses the String as a string type in json. Returns a JlDataObject containing the string. *pAmountProcessed will
@@ -594,10 +615,7 @@ JL_STATUS
                 i += 1;
                 strLength += 1;
             }
-            else if ( '_' == String[i] || '$' == String[i]
-                      || ( String[i] >= 'a' && String[i] <= 'z' )
-                      || ( String[i] >= 'A' && String[i] <= 'Z' )
-                      || ( String[i] >= '0' && String[i] <= '9' ) )
+            else if( IsBareWordChar( (uint8_t)String[i], false ) )
             {
                 jlStatus = JL_STATUS_SUCCESS;   // At least one character
             }
@@ -607,6 +625,19 @@ JL_STATUS
                 break;
             }
             strLength += 1;
+        }
+
+        if( JL_STATUS_SUCCESS == jlStatus && '\\' == String[0] )
+        {
+            // It starts with an escaped character. That has to be \uXXXX, and for a character that a bareword can start
+            // with. Only an ASCII character is checked, as the letters outside of ASCII are not known here.
+            uint32_t firstChar = 0;
+            if(     'u' != String[1]
+                ||  JL_STATUS_SUCCESS != ConvertHexString( String + 2, 4, &firstChar )
+                ||  ( firstChar < 0x80 && !IsBareWordChar( firstChar, true ) ) )
+            {
+                jlStatus = JL_STATUS_INVALID_DATA;
+            }
         }
     }
     else
@@ -1361,14 +1392,9 @@ JL_STATUS
                 jlStatus = ParseKeyName( Params, false );
                 currentStack->DictionaryScanState = DICT_SCAN_STATE_NEED_COLON;
             }
-            else if( Params->IsJson5 &&
-                     (      '_' == nextChar
-                       ||   '$' == nextChar
-                       ||   ( nextChar >= 'a' && nextChar <= 'z' )
-                       ||   ( nextChar >= 'A' && nextChar <= 'Z' )
-                       ) )
+            else if( Params->IsJson5 && ( '\\' == nextChar || IsBareWordChar( (uint8_t)nextChar, true ) ) )
             {
-                // Json5 bareword key
+                // Json5 bareword key, which can start with an escaped character
                 jlStatus = ParseKeyName( Params, true );
                 currentStack->DictionaryScanState = DICT_SCAN_STATE_NEED_COLON;
             }

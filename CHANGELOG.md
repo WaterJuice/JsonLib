@@ -8,6 +8,9 @@
   `[1, // one\r2,\n3]` was read as `[1,3]`. If there was no line feed then it carried on to
   the end, which gave `JL_STATUS_END_OF_DATA` if any of the JSON was still to come. Found by
   @xzsxhcs. (#3)
+- A key that is not in quotes could not start with an escaped character. `{\u0041:1}` was
+  rejected, although an escaped character was accepted anywhere else in the key. Found by
+  @xzsxhcs. (#3)
 
 # JsonLib - 1.2.0 - 2026-12-15
 
