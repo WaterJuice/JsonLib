@@ -1,9 +1,9 @@
 JsonLib - User Guide
 ====================
 
-Version 1.2.0
+Version 1.2.1
 
-Released: 15-Dec-2026
+Released: 31-Dec-2026
 
 This is free and unencumbered software released into the public domain - November 2019 waterjuice.org
 

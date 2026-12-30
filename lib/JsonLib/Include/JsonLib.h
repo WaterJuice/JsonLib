@@ -57,8 +57,8 @@
 
 // Library version number. JL_VERSION_STR is of form x.x.x. JL_VERSION is a number of form:
 // (MajorVersion * 10000) + (MinorVersion * 100) + SubMinorVersion
-#define JL_VERSION                  10200
-#define JL_VERSION_STR              "1.2.0"
+#define JL_VERSION                  10201
+#define JL_VERSION_STR              "1.2.1"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  TYPES
