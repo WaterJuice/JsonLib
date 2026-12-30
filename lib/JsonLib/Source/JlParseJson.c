@@ -579,9 +579,8 @@ bool
 //
 //  Parses the String as a string type in json. Returns a JlDataObject containing the string. *pAmountProcessed will
 //  be set with the amount of the string consumed by the parse function (including end quote).
-//  If IsBareWord then this is treated as a Json5 bare key name.
-//  If IsJson5 is true then a (non bareword) string can have everything in it that json5 allows. These are escaped new
-//  lines, any character being escaped, and control characters.
+//  If IsJson5 is true then the string can have everything in it that json5 allows. These are escaped new lines, any
+//  character being escaped, and control characters.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
@@ -589,7 +588,6 @@ JL_STATUS
     (
         char const*         String,
         size_t              StringLength,
-        bool                IsBareWord,
         bool                IsJson5,
         size_t*             pAmountProcessed,
         char**              pProcessedString
@@ -603,81 +601,40 @@ JL_STATUS
 
     // Find end of string
     jlStatus = JL_STATUS_INVALID_DATA;
-    if( IsBareWord )
+    for( size_t i=1; i<StringLength; i++ )      // Start at 1 to skip the first double quote
     {
-        // Find length of bareword. Simply scan through until we find a non valid bareword char
-        for( size_t i=0; i<StringLength; i++ )
+        strEndPos = i;
+        if( '\\' == String[i] )
         {
-            strEndPos = i;
-            if( '\\' == String[i] )
-            {
-                // Skip next character
-                i += 1;
-                strLength += 1;
-            }
-            else if( IsBareWordChar( (uint8_t)String[i], false ) )
-            {
-                jlStatus = JL_STATUS_SUCCESS;   // At least one character
-            }
-            else
-            {
-                // End of bareword
-                break;
-            }
+            // Skip next character
+            i += 1;
             strLength += 1;
-        }
-
-        if( JL_STATUS_SUCCESS == jlStatus && '\\' == String[0] )
-        {
-            // It starts with an escaped character. That has to be \uXXXX, and for a character that a bareword can start
-            // with. Only an ASCII character is checked, as the letters outside of ASCII are not known here.
-            uint32_t firstChar = 0;
-            if(     'u' != String[1]
-                ||  JL_STATUS_SUCCESS != ConvertHexString( String + 2, 4, &firstChar )
-                ||  ( firstChar < 0x80 && !IsBareWordChar( firstChar, true ) ) )
+            if( IsJson5 )
             {
-                jlStatus = JL_STATUS_INVALID_DATA;
-            }
-        }
-    }
-    else
-    {
-        // Quoted string. Find the length
-        for( size_t i=1; i<StringLength; i++ )      // Start at 1 to skip the first double quote
-        {
-            strEndPos = i;
-            if( '\\' == String[i] )
-            {
-                // Skip next character
-                i += 1;
-                strLength += 1;
-                if( IsJson5 )
+                // Check if we are escaping a crlf sequence
+                if( '\r' == String[i] && '\n' == String[i+1] )
                 {
-                    // Check if we are escaping a crlf sequence
-                    if( '\r' == String[i] && '\n' == String[i+1] )
-                    {
-                        i += 1;
-                        strLength += 1;
-                    }
+                    i += 1;
+                    strLength += 1;
                 }
             }
-            else if(    ( !singleQuoted && '\"' == String[i] )
-                     || (  singleQuoted && '\'' == String[i] ) )
-            {
-                jlStatus = JL_STATUS_SUCCESS;
-                break;
-            }
-            else if(    (uint8_t)String[i] < 32
-                     && !( IsJson5 && '\n' != String[i] && '\r' != String[i] ) )
-            {
-                // Control chars not allowed, other than in json5 where it is only new lines. The cast is needed because
-                // char can be signed, and then the bytes of a non ASCII character are negative.
-                jlStatus = JL_STATUS_INVALID_DATA;
-                *pAmountProcessed = i;
-                break;
-            }
-            strLength += 1;
         }
+        else if(    ( !singleQuoted && '\"' == String[i] )
+                 || (  singleQuoted && '\'' == String[i] ) )
+        {
+            jlStatus = JL_STATUS_SUCCESS;
+            break;
+        }
+        else if(    (uint8_t)String[i] < 32
+                 && !( IsJson5 && '\n' != String[i] && '\r' != String[i] ) )
+        {
+            // Control chars not allowed, other than in json5 where it is only new lines. The cast is needed because
+            // char can be signed, and then the bytes of a non ASCII character are negative.
+            jlStatus = JL_STATUS_INVALID_DATA;
+            *pAmountProcessed = i;
+            break;
+        }
+        strLength += 1;
     }
 
     if( JL_STATUS_SUCCESS == jlStatus )
@@ -688,7 +645,7 @@ JL_STATUS
         if( NULL != processedString )
         {
             // Process string
-            for( size_t i=IsBareWord?0:1; i<strEndPos; i++ )     // Skip first char which is double quote unless IsBareWord true
+            for( size_t i=1; i<strEndPos; i++ )     // Skip first char which is the quote
             {
                 char currentChar = String[i];
 
@@ -770,19 +727,19 @@ JL_STATUS
                             i += 1;  // skip the extra one
                         }
                     }
-                    else if(    IsJson5 && !IsBareWord
+                    else if(    IsJson5
                              && '\xe2' == nextChar && '\x80' == nextNextChar
                              && ( '\xa8' == String[i+3] || '\xa9' == String[i+3] ) )
                     {
                         // Line separator and paragraph separator are also new lines, and are three bytes long
                         i += 2;  // skip the extra two
                     }
-                    else if( IsJson5 && !IsBareWord && 'v' == nextChar )
+                    else if( IsJson5 && 'v' == nextChar )
                     {
                         processedString[strPos] = '\v';
                         strPos += 1;
                     }
-                    else if( IsJson5 && !IsBareWord && ( '0' == nextChar || 'x' == nextChar ) )
+                    else if( IsJson5 && ( '0' == nextChar || 'x' == nextChar ) )
                     {
                         // A character as two hex digits, or the character zero which can't have another digit after it
                         uint32_t value = 0;
@@ -812,7 +769,7 @@ JL_STATUS
                             break;
                         }
                     }
-                    else if( IsJson5 && !IsBareWord && !( nextChar >= '1' && nextChar <= '9' ) )
+                    else if( IsJson5 && !( nextChar >= '1' && nextChar <= '9' ) )
                     {
                         // Any other character is itself.
                         processedString[strPos] = nextChar;
@@ -837,7 +794,7 @@ JL_STATUS
             if( JL_STATUS_SUCCESS == jlStatus )
             {
                 *pProcessedString = processedString;
-                *pAmountProcessed = strEndPos + (IsBareWord ? 0 : 1);     // If not bareword then also skip the ending quote
+                *pAmountProcessed = strEndPos + 1;      // Also skip the ending quote
             }
             else
             {
@@ -848,6 +805,114 @@ JL_STATUS
         {
             jlStatus = JL_STATUS_OUT_OF_MEMORY;
         }
+    }
+
+    return jlStatus;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  ParseBareWord
+//
+//  Parses the json5 bare word at the start of String, which is a key that is not in quotes. *pProcessedString is set to
+//  a new string containing the key, and *pAmountProcessed to the number of characters that it took up in String.
+//
+//  A bare word is a name as defined by ECMAScript 5.1. It is made of letters, digits, '_', and '$', and does not start
+//  with a digit. Any of its characters can be written as \uXXXX, but only if it is a character that could have been
+//  there without being escaped. No other escape is allowed. Neither is half of a surrogate pair, as that is not
+//  a letter.
+//
+//  Only the ASCII letters are known here. A letter outside of ASCII has to be escaped, and it is not checked that an
+//  escaped character outside of ASCII is a letter.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+JL_STATUS
+    ParseBareWord
+    (
+        char const*         String,
+        size_t              StringLength,
+        size_t*             pAmountProcessed,
+        char**              pProcessedString
+    )
+{
+    JL_STATUS jlStatus;
+    size_t length = 0;
+    char* processedString = NULL;
+
+    // Find the end of the bare word. An escape is a backslash followed by characters that can be in a bare word, so it
+    // ends at the first character that is neither of those.
+    while( length < StringLength && ( '\\' == String[length] || IsBareWordChar( (uint8_t)String[length], false ) ) )
+    {
+        length += 1;
+    }
+
+    // An escape is longer than the character that it is for, so the key is never longer than this.
+    processedString = JlAlloc( length + 1 );
+    if( NULL != processedString )
+    {
+        size_t index = 0;
+        size_t keyLength = 0;
+
+        jlStatus = length > 0 ? JL_STATUS_SUCCESS : JL_STATUS_INVALID_DATA;
+        while( JL_STATUS_SUCCESS == jlStatus && index < length )
+        {
+            bool isFirst = ( 0 == index );
+
+            if( '\\' != String[index] )
+            {
+                // This can only be wrong by being a digit at the start
+                if( IsBareWordChar( (uint8_t)String[index], isFirst ) )
+                {
+                    processedString[keyLength] = String[index];
+                    keyLength += 1;
+                    index += 1;
+                }
+                else
+                {
+                    jlStatus = JL_STATUS_INVALID_DATA;
+                }
+            }
+            else if( length - index >= 6 && 'u' == String[index+1] )
+            {
+                uint32_t character = 0;
+                size_t numUtf8Bytes = 0;
+
+                jlStatus = ConvertHexString( String + index + 2, 4, &character );
+                if( JL_STATUS_SUCCESS == jlStatus )
+                {
+                    bool isSurrogate = ( character >= 0xD800 && character <= 0xDFFF );
+                    if( isSurrogate || ( character < 0x80 && !IsBareWordChar( character, isFirst ) ) )
+                    {
+                        jlStatus = JL_STATUS_INVALID_DATA;
+                    }
+                }
+
+                if( JL_STATUS_SUCCESS == jlStatus )
+                {
+                    jlStatus = JlUnicodeValueToUtf8( character, processedString + keyLength, &numUtf8Bytes );
+                    keyLength += numUtf8Bytes;
+                    index += 6;
+                }
+            }
+            else
+            {
+                // An escape that is not \uXXXX, or there are not enough characters left for one
+                jlStatus = JL_STATUS_INVALID_DATA;
+            }
+        }
+
+        if( JL_STATUS_SUCCESS == jlStatus )
+        {
+            *pProcessedString = processedString;
+            *pAmountProcessed = length;
+        }
+        else
+        {
+            JlFree( processedString );
+        }
+    }
+    else
+    {
+        jlStatus = JL_STATUS_OUT_OF_MEMORY;
     }
 
     return jlStatus;
@@ -888,7 +953,7 @@ JL_STATUS
     if( JL_STATUS_NOT_FOUND == jlStatus )
     {
         // Now treat as a normal string
-        jlStatus = ParseString( stringStart, maxStringLen, false, Params->IsJson5, &actualStringLen, &processedString );
+        jlStatus = ParseString( stringStart, maxStringLen, Params->IsJson5, &actualStringLen, &processedString );
         if( JL_STATUS_SUCCESS == jlStatus )
         {
             Params->StringIndex += actualStringLen;
@@ -1341,14 +1406,19 @@ JL_STATUS
 {
     JL_STATUS jlStatus;
     size_t amountProcessed = 0;
+    char const* keyStart = Params->JsonString + Params->StringIndex;
+    size_t maxKeyLen = Params->JsonStringLength - Params->StringIndex;
+    char** pKeyName = &Params->Stack[Params->StackIndex].CurrentKeyName;
 
-    jlStatus = ParseString(
-        Params->JsonString + Params->StringIndex,
-        Params->JsonStringLength - Params->StringIndex,
-        IsBareWord,
-        Params->IsJson5,
-        &amountProcessed,
-        &Params->Stack[Params->StackIndex].CurrentKeyName );
+    if( IsBareWord )
+    {
+        jlStatus = ParseBareWord( keyStart, maxKeyLen, &amountProcessed, pKeyName );
+    }
+    else
+    {
+        jlStatus = ParseString( keyStart, maxKeyLen, Params->IsJson5, &amountProcessed, pKeyName );
+    }
+
     if( JL_STATUS_SUCCESS == jlStatus )
     {
         Params->Stack[Params->StackIndex].CurrentKeyStringIndex = Params->StringIndex;

@@ -1867,6 +1867,86 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestBareWordEscapes
+//
+//  Regression: a json5 bare word (a key that is not in quotes) accepted escapes that are not allowed in one, as they
+//  were treated in the same way as in a string. The only one allowed is \uXXXX, and that has to be for a character that
+//  can be in a bare word.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestBareWordEscapes
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+    JlDataObject* object = NULL;
+    size_t errorAtPos = 100;
+
+    // A character that can be in a bare word can be escaped. A digit can be anywhere other than at the start.
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{a\\u0031:1,a\\u005f:2,a\\u0024:3,a\\u0062:4}", "{\"a1\":1,\"a_\":2,\"a$\":3,\"ab\":4}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{a\\u0041\\u005ab:1,a\\u00412:2}", "{\"aAZb\":1,\"aA2\":2}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{\\u0061\\u007a\\u0041\\u005A\\u0030\\u0039:1}", "{\"azAZ09\":1}" ) );
+
+    // None of these are valid, and the error is at the start of the key
+    static char const* const invalid[] =
+    {
+        // An ASCII character that can not be in a bare word, which includes the ones either side of those that can
+        "{a\\u0000:1}", "{a\\u0020:1}", "{a\\u0023:1}", "{a\\u0025:1}", "{a\\u002f:1}", "{a\\u003a:1}", "{a\\u0040:1}",
+        "{a\\u005b:1}", "{a\\u005c:1}", "{a\\u005e:1}", "{a\\u0060:1}", "{a\\u007b:1}", "{a\\u007f:1}", "{a\\u0020b:1}",
+
+        // An escape that is only for a string
+        "{a\\nb:1}", "{a\\rb:1}", "{a\\tb:1}", "{a\\fb:1}", "{a\\bb:1}", "{a\\vb:1}", "{a\\0b:1}", "{a\\\\b:1}",
+        "{a\\/b:1}", "{a\\\"b:1}", "{a\\'b:1}", "{a\\x41:1}", "{a\\qb:1}", "{a\\\nb:1}", "{a\\\r\nb:1}", "{a\\U0041:1}",
+
+        // An escape that is not complete
+        "{a\\u004:1}", "{a\\u004g:1}", "{a\\u:1}", "{a\\:1}", "{a\\}", "{a\\\\u0041:1}", "{a\\u00", "{a\\",
+
+        // Half of a surrogate pair is not a letter, and that is so even when the other half follows it
+        "{a\\ud83d\\ude00:1}", "{\\ud83d\\ude00:1}", "{a\\ud801\\udc00:1}", "{a\\ud800:1}", "{a\\udbff:1}",
+        "{a\\udc00:1}", "{a\\udfff:1}",
+    };
+
+    for( size_t i=0; i<sizeof(invalid)/sizeof(invalid[0]); i++ )
+    {
+        WJTL_STATUS result = VerifyJsonUnableToParse( true, invalid[i], 1 );
+        JL_ASSERT( WJTL_STATUS_SUCCESS == result );
+        if( WJTL_STATUS_SUCCESS != result )
+        {
+            printf( "Json was %s\n", invalid[i] );
+        }
+    }
+
+    // A character outside of ASCII is taken to be a letter when it is escaped, as which of them are is not known. That
+    // is so for the last of these, which is a non-breaking space.
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{caf\\u00e9:1,\\u03b1\\u03B2:2,a\\u200c:3}", "{\"caf\xC3\xA9\":1,\"\xCE\xB1\xCE\xB2\":2,\"a\xE2\x80\x8C\":3}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{a\\u0080:1,b\\ud7ff:2,c\\ue000:3,d\\uffff:4}", "{\"a\xC2\x80\":1,\"b\xED\x9F\xBF\":2,\"c\xEE\x80\x80\":3,\"d\xEF\xBF\xBF\":4}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{a\\u00a0:1}", "{\"a\xC2\xA0\":1}" ) );
+
+    // It is not accepted when it is not escaped
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{\xC3\xA9:1}", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{caf\xC3\xA9:1}", 4 ) );
+
+    // Words that mean something as a value are only names here
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{null:1,true:2,false:3,NaN:4,Infinity:5}", "{\"null\":1,\"true\":2,\"false\":3,\"NaN\":4,\"Infinity\":5}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{$:1,_:2,$_$:3,a1:4,_9:5,A_b$9:6}", "{\"$\":1,\"_\":2,\"$_$\":3,\"a1\":4,\"_9\":5,\"A_b$9\":6}" ) );
+
+    // A key in quotes is a string, so can have any of the escapes
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{'a\\nb\\u0020c\\x41\\ud83d\\ude00':1}", "{\"a\\nb cA\xF0\x9F\x98\x80\":1}" ) );
+
+    // Json that ends straight after the key is not complete, the same as when the key is in quotes
+    JL_ASSERT_STATUS( JlParseJson( "{abc", &object, &errorAtPos ), JL_STATUS_END_OF_DATA );
+    JL_ASSERT_NULL( object );
+    JL_ASSERT_STATUS( JlParseJson( "{a\\u0062c", &object, &errorAtPos ), JL_STATUS_END_OF_DATA );
+    JL_ASSERT_NULL( object );
+    JL_ASSERT_STATUS( JlParseJson( "{\"abc\"", &object, &errorAtPos ), JL_STATUS_END_OF_DATA );
+    JL_ASSERT_NULL( object );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1905,4 +1985,5 @@ void
     WjTestLib_AddTest( TestJson5Strings, "Json5 strings" );
     WjTestLib_AddTest( TestCommentLineEndings, "Comment line endings" );
     WjTestLib_AddTest( TestBareWordKeys, "Bare word keys" );
+    WjTestLib_AddTest( TestBareWordEscapes, "Bare word escapes" );
 }
