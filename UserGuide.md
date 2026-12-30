@@ -198,7 +198,6 @@ All JSON5 syntax is accepted except for these:
   start with an escape sequence.
 * The only Unicode space characters that are accepted are the non-breaking space, the line and paragraph separators, and
   the byte order mark.
-* A `//` comment only ends at a line feed, so not at a carriage return on its own.
 * Hex numbers can have up to 16 digits, and other numbers must fit in a `double`.
 
 The names `inf` and `nan` are accepted as well as `Infinity` and `NaN`, in upper or lower case.

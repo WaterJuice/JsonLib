@@ -1665,6 +1665,142 @@ WJTL_STATUS
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  VerifyJson5ParsesAs
+//
+//  Parses Json as json5 and outputs it again as json, which must give ExpectedJson.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    VerifyJson5ParsesAs
+    (
+        char const*     Json,
+        char const*     ExpectedJson
+    )
+{
+    JlDataObject*   object = NULL;
+    size_t          errorAtPos = 100;
+    char*           outputJson = NULL;
+    WJTL_STATUS     TestReturn = WJTL_STATUS_SUCCESS;
+    JL_STATUS       jlStatus;
+
+    JL_ASSERT_SUCCESS( jlStatus = JlParseJsonEx( Json, true, &object, &errorAtPos ) );
+    if( JL_STATUS_SUCCESS != jlStatus )
+    {
+        printf( "Status was %d at %zu. Expected %s\n", (int)jlStatus, errorAtPos, ExpectedJson );
+    }
+
+    if( NULL != object )
+    {
+        JL_ASSERT( 0 == errorAtPos );
+        JL_ASSERT_SUCCESS( JlOutputJson( object, false, &outputJson ) );
+        if( NULL != outputJson )
+        {
+            JL_ASSERT( strcmp( outputJson, ExpectedJson ) == 0 );
+            if( strcmp( outputJson, ExpectedJson ) != 0 )
+            {
+                printf( "Output was %s. Expected %s\n", outputJson, ExpectedJson );
+            }
+            JL_ASSERT_SUCCESS( JlFreeJsonStringBuffer( &outputJson ) );
+        }
+
+        JL_ASSERT_SUCCESS( JlFreeObjectTree( &object ) );
+    }
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  TestCommentLineEndings
+//
+//  Regression: a single line comment only ended at a line feed, and not at the other characters that end a line in
+//  json5. The comment carried on to the next line feed, so what was before that was left out. If there was no line feed
+//  then the rest of the json was taken as the comment.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+WJTL_STATUS
+    TestCommentLineEndings
+    (
+        void
+    )
+{
+    WJTL_STATUS TestReturn = WJTL_STATUS_SUCCESS;
+
+    // Line feed, carriage return, both of them, line separator, and paragraph separator
+    static char const* const lineEndings[] = { "\n", "\r", "\r\n", "\xE2\x80\xA8", "\xE2\x80\xA9" };
+
+    // A comment in each of the places that one can be. The line ending goes after it.
+    static struct
+    {
+        char const*     Start;
+        char const*     End;
+        char const*     ExpectedJson;
+    } const places[] =
+    {
+        { "// c",               "1",            "1" },
+        { "1 // c",             "",             "1" },
+        { "[ // c",             "]",            "[]" },
+        { "[ // c",             "1]",           "[1]" },
+        { "[1 // c",            ",2]",          "[1,2]" },
+        { "[1, // c",           "2]",           "[1,2]" },
+        { "[1,2 // c",          "]",            "[1,2]" },
+        { "[1,2, // c",         "]",            "[1,2]" },
+        { "{ // c",             "}",            "{}" },
+        { "{ // c",             "\"a\":1}",     "{\"a\":1}" },
+        { "{\"a\" // c",        ":1}",          "{\"a\":1}" },
+        { "{a // c",            ":1}",          "{\"a\":1}" },
+        { "{\"a\": // c",       "1}",           "{\"a\":1}" },
+        { "{\"a\":1 // c",      ",\"b\":2}",    "{\"a\":1,\"b\":2}" },
+        { "{\"a\":1, // c",     "\"b\":2}",     "{\"a\":1,\"b\":2}" },
+        { "{\"a\":1 // c",      "}",            "{\"a\":1}" },
+        { "{\"a\":1, // c",     "}",            "{\"a\":1}" },
+    };
+
+    for( size_t p=0; p<sizeof(places)/sizeof(places[0]); p++ )
+    {
+        for( size_t e=0; e<sizeof(lineEndings)/sizeof(lineEndings[0]); e++ )
+        {
+            char json [64] = {0};
+            snprintf( json, sizeof(json), "%s%s%s", places[p].Start, lineEndings[e], places[p].End );
+            JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( json, places[p].ExpectedJson ) );
+        }
+    }
+
+    // Nothing is left out when there is a line feed later on
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{a:1, // one\rb:2, // two\xE2\x80\xA8" "c:3,\nd:4}", "{\"a\":1,\"b\":2,\"c\":3,\"d\":4}" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "[1, // one\xE2\x80\xA9" "2, // two\r3,\n4]", "[1,2,3,4]" ) );
+
+    // So what is after the comment is checked, and is not valid here
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "1 // c\r2", 1 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "[1] // c\r]\n", 3 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "[1, // c\r:\n2]", 9 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "{a:1 // c\r:\n}", 10 ) );
+
+    // The start of another comment does nothing inside of one
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "// /* c\r1", "1" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "// c // c\r1 // c */\r", "1" ) );
+
+    // An empty comment, ones in a row, and ones with json in them
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "//\r1//\r//", "1" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "[// a\r// b\r\n// c\r1,// 2,\r3]", "[1,3]" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "{// \"x\":{[',\ra:1}", "{\"a\":1}" ) );
+
+    // A multi line comment does not end with the line
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "/* a\rb\nc\xE2\x80\xA8" "d\xE2\x80\xA9" "// e */1", "1" ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( true, "/* c\r1", 0 ) );
+
+    // Only the whole of a line separator ends the comment. These are U+2027, and one that is cut short by the end of
+    // the json.
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "// \xE2\x80\xA7 2\n1", "1" ) );
+    JL_ASSERT_SUCCESS( VerifyJson5ParsesAs( "1 // \xE2\x80", "1" ) );
+
+    // There are no comments in json
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( false, "// c\r1", 0 ) );
+    JL_ASSERT_SUCCESS( VerifyJsonUnableToParse( false, "[1, // c\r2]", 4 ) );
+
+    return TestReturn;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  PUBLIC FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1701,4 +1837,5 @@ void
     WjTestLib_AddTest( TestMisspeltNull, "Misspelt null" );
     WjTestLib_AddTest( TestNumberGrammar, "Number grammar" );
     WjTestLib_AddTest( TestJson5Strings, "Json5 strings" );
+    WjTestLib_AddTest( TestCommentLineEndings, "Comment line endings" );
 }

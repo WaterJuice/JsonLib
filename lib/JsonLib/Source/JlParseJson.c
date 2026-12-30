@@ -61,7 +61,155 @@ typedef struct
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//  ParseForNewType
+//  LineTerminatorLength
+//
+//  Returns the number of bytes in the line terminator that String starts with, or 0 if it does not start with one.
+//  These are the characters that end a line in json5: line feed, carriage return, line separator (U+2028), and
+//  paragraph separator (U+2029). String must be zero terminated.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+size_t
+    LineTerminatorLength
+    (
+        char const*     String
+    )
+{
+    size_t length = 0;
+
+    if( '\n' == String[0] || '\r' == String[0] )
+    {
+        length = 1;
+    }
+    else if( '\xe2' == String[0] && '\x80' == String[1] && ( '\xa8' == String[2] || '\xa9' == String[2] ) )
+    {
+        // Line separator or paragraph separator
+        length = 3;
+    }
+
+    return length;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  WhiteSpaceLength
+//
+//  Returns the number of bytes in the white space character that String starts with, or 0 if it does not start with
+//  one. For json these are space, tab, line feed, and carriage return. Json5 adds vertical tab, form feed, non-breaking
+//  space (U+00A0), the line and paragraph separators, and the byte order mark (U+FEFF). String must be zero terminated.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+size_t
+    WhiteSpaceLength
+    (
+        char const*     String,
+        bool            IsJson5
+    )
+{
+    size_t length = 0;
+
+    if( ' ' == String[0] || '\t' == String[0] || '\n' == String[0] || '\r' == String[0] )
+    {
+        length = 1;
+    }
+    else if( IsJson5 )
+    {
+        if( '\v' == String[0] || '\f' == String[0] )
+        {
+            length = 1;
+        }
+        else if( '\xc2' == String[0] && '\xa0' == String[1] )
+        {
+            // Non-breaking space
+            length = 2;
+        }
+        else if( '\xef' == String[0] && '\xbb' == String[1] && '\xbf' == String[2] )
+        {
+            // Byte order mark
+            length = 3;
+        }
+        else
+        {
+            // Line separator and paragraph separator
+            length = LineTerminatorLength( String );
+        }
+    }
+
+    return length;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  SkipWhiteSpaceAndComments
+//
+//  Returns the index of the first character in JsonString, from StringIndex on, that is not white space and is not in a
+//  comment. Comments are only skipped for json5. Returns JsonStringLength if there is nothing else left.
+//  If that is because a multi line comment was not closed then *pUnclosedCommentIndex is set to where that comment
+//  starts. It is not changed otherwise.
+//  The index is returned, and not set through a pointer, because this is called for every item in the json. Reading it
+//  back from memory after each call was enough to make parsing more than 10% slower.
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static
+size_t
+    SkipWhiteSpaceAndComments
+    (
+        char const*     JsonString,
+        size_t          JsonStringLength,
+        size_t          StringIndex,
+        bool            IsJson5,
+        size_t*         pUnclosedCommentIndex       // OPTIONAL
+    )
+{
+    size_t index = StringIndex;
+    bool finished = false;
+
+    while( !finished && index < JsonStringLength )
+    {
+        char const* current = JsonString + index;
+        size_t whiteSpaceLength = WhiteSpaceLength( current, IsJson5 );
+
+        if( whiteSpaceLength > 0 )
+        {
+            index += whiteSpaceLength;
+        }
+        else if( IsJson5 && '/' == current[0] && '/' == current[1] )
+        {
+            // Single line comment. It ends at a line terminator, or at the end of the json.
+            index += 2;
+            while( index < JsonStringLength && 0 == LineTerminatorLength( JsonString + index ) )
+            {
+                index += 1;
+            }
+            index += LineTerminatorLength( JsonString + index );
+        }
+        else if( IsJson5 && '/' == current[0] && '*' == current[1] )
+        {
+            // Multi line comment. It only ends at the marker for that.
+            size_t commentIndex = index;
+            index += 2;
+            while( index < JsonStringLength && !( '*' == JsonString[index] && '/' == JsonString[index+1] ) )
+            {
+                index += 1;
+            }
+
+            if( index < JsonStringLength )
+            {
+                index += 2;     // Skip the end of comment marker
+            }
+            else if( NULL != pUnclosedCommentIndex )
+            {
+                // Reached the end of the string without the comment being closed.
+                *pUnclosedCommentIndex = commentIndex;
+            }
+        }
+        else
+        {
+            finished = true;
+        }
+    }
+
+    return index;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//  DetectNewType
 //
 //  Parses the json string from current position until it reaches a new type.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -79,63 +227,19 @@ JL_STATUS
     )
 {
     JL_STATUS jlStatus;
-    bool inSingleLineComment = false;
-    bool inMultiLineComment = false;
-    size_t commentIndex = 0;
+    size_t commentIndex = JsonStringLength;     // Only changed if a comment is not closed
+    size_t i;
 
     *pNewStringIndex = StringIndex;
     *pNewType = JL_DATA_TYPE_NONE;
 
     jlStatus = JL_STATUS_END_OF_DATA;
-    for( size_t i=StringIndex; i<JsonStringLength; i++ )
+    i = SkipWhiteSpaceAndComments( JsonString, JsonStringLength, StringIndex, IsJson5, &commentIndex );
+    if( i < JsonStringLength )
     {
         JL_DATA_TYPE newType = JL_DATA_TYPE_NONE;
         char currentChar = JsonString[i];
         char nextChar = JsonString[i+1];
-        char nextNextChar = 0 != nextChar ? JsonString[i+2] : 0;
-
-        // See if currently in a comment and if this is the end of comment.
-        if( inSingleLineComment && '\n' == currentChar )
-        {
-            inSingleLineComment = false;
-            continue;
-        }
-        else if( inMultiLineComment && '*' == currentChar && '/' == nextChar )
-        {
-            inMultiLineComment = false;
-            i += 1; // Skip the second character in end of comment marker
-            continue;
-        }
-        else if( inSingleLineComment || inMultiLineComment )
-        {
-            continue;
-        }
-
-        if(     ' '  == currentChar
-            ||  '\n' == currentChar
-            ||  '\r' == currentChar
-            ||  '\t' == currentChar
-            ||  ( '\f' == currentChar && IsJson5 )
-            ||  ( '\v' == currentChar && IsJson5 ) )
-        {
-            // Whitespace
-            continue;
-        }
-        else if( IsJson5 && '\xc2' == currentChar && '\xa0' == nextChar )
-        {
-            // Non-breaking space allowed by json5
-            i += 1;
-            continue;
-        }
-        else if(    IsJson5
-                 && (   ( '\xe2' == currentChar && '\x80' == nextChar && '\xa8' == nextNextChar )        // Line separator
-                     || ( '\xe2' == currentChar && '\x80' == nextChar && '\xa9' == nextNextChar )        // Paragraph separator
-                     || ( '\xef' == currentChar && '\xbb' == nextChar && '\xbf' == nextNextChar ) ) )    // Byte order mark
-        {
-            // Extra white space allowed by json5
-            i += 2;
-            continue;
-        }
 
         if( '{' == currentChar )
         {
@@ -179,21 +283,6 @@ JL_STATUS
             // If NULL type then we will just treat as a string as we have NULL strings.
             newType = JL_DATA_TYPE_STRING;
         }
-        else if( IsJson5 && '/' == currentChar && '/' == nextChar )
-        {
-            // Single line comment
-            i += 1; // Skip the second character in comment marker
-            inSingleLineComment = true;
-            continue;
-        }
-        else if( IsJson5 && '/' == currentChar && '*' == nextChar )
-        {
-            // Multi line comment
-            commentIndex = i;
-            i += 1; // Skip the second character in comment marker
-            inMultiLineComment = true;
-            continue;
-        }
         else
         {
             // Unexpected character at this time.
@@ -210,11 +299,9 @@ JL_STATUS
             *pNewType = newType;
             jlStatus = JL_STATUS_SUCCESS;
         }
-
-        break;
     }
 
-    if( inMultiLineComment )
+    if( commentIndex < JsonStringLength )
     {
         // Reached the end of the string without the comment being closed.
         jlStatus = JL_STATUS_INVALID_DATA;
@@ -864,20 +951,11 @@ bool
     )
 {
     return     0 == String[0]
-            || ' ' == String[0]
-            || '\r' == String[0]
-            || '\n' == String[0]
-            || '\t' == String[0]
+            || WhiteSpaceLength( String, IsJson5 ) > 0
             || ',' == String[0]
             || '}' == String[0]
             || ']' == String[0]
-            || ( IsJson5 && '\v' == String[0] )
-            || ( IsJson5 && '\f' == String[0] )
-            || ( IsJson5 && '/' == String[0] )                                                    // Comment
-            || ( IsJson5 && '\xc2' == String[0] && '\xa0' == String[1] )                          // Non-breaking space
-            || ( IsJson5 && '\xe2' == String[0] && '\x80' == String[1] && '\xa8' == String[2] )   // Line separator
-            || ( IsJson5 && '\xe2' == String[0] && '\x80' == String[1] && '\xa9' == String[2] )   // Paragraph separator
-            || ( IsJson5 && '\xef' == String[0] && '\xbb' == String[1] && '\xbf' == String[2] );  // Byte order mark
+            || ( IsJson5 && '/' == String[0] );     // Comment
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1089,7 +1167,9 @@ JL_STATUS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //  SkipWhiteSpace
 //
-//  Fast forwards the StringIndex in Params until reaches the next none whitespace character. Returns character.
+//  Fast forwards the StringIndex in Params until reaches the next character that is not white space or in a comment,
+//  and returns that character in *pNextChar. Returns JL_STATUS_END_OF_DATA if there isn't one, which includes when a
+//  comment is not closed.
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 static
 JL_STATUS
@@ -1100,71 +1180,22 @@ JL_STATUS
     )
 {
     JL_STATUS jlStatus;
-    bool inSingleLineComment = false;
-    bool inMultiLineComment = false;
 
-    jlStatus = JL_STATUS_END_OF_DATA;
-    while( Params->StringIndex < Params->JsonStringLength )
+    Params->StringIndex = SkipWhiteSpaceAndComments(
+        Params->JsonString,
+        Params->JsonStringLength,
+        Params->StringIndex,
+        Params->IsJson5,
+        NULL );
+    if( Params->StringIndex < Params->JsonStringLength )
     {
-        char currentChar = Params->JsonString[Params->StringIndex];
-        char nextChar = Params->JsonString[Params->StringIndex+1];
-        char nextNextChar = 0 != nextChar ? Params->JsonString[Params->StringIndex+2] : 0;
-
-        // See if currently in a comment and if this is the end of comment.
-        if( inSingleLineComment && '\n' == currentChar )
-        {
-            inSingleLineComment = false;
-        }
-        else if( inMultiLineComment && '*' == currentChar && '/' == nextChar )
-        {
-            inMultiLineComment = false;
-            Params->StringIndex  += 1;      // Skip the extra char (the '/')
-        }
-        else if( inSingleLineComment || inMultiLineComment )
-        {
-            // In comment, so ignore
-        }
-        else if(     ' '  == currentChar
-            ||  '\n' == currentChar
-            ||  '\r' == currentChar
-            ||  '\t' == currentChar
-            ||  ( '\v' == currentChar && Params->IsJson5 )
-            ||  ( '\f' == currentChar && Params->IsJson5 ) )
-        {
-            // White space, so ignore
-        }
-        else if( Params->IsJson5 && '\xc2' == currentChar && '\xa0' == nextChar )
-        {
-            // Non-breaking space allowed by json5
-            Params->StringIndex += 1;
-        }
-        else if(    Params->IsJson5
-                 && (   ( '\xe2' == currentChar && '\x80' == nextChar && '\xa8' == nextNextChar )        // Line separator
-                     || ( '\xe2' == currentChar && '\x80' == nextChar && '\xa9' == nextNextChar )        // Paragraph separator
-                     || ( '\xef' == currentChar && '\xbb' == nextChar && '\xbf' == nextNextChar ) ) )    // Byte order mark
-        {
-            // Extra white space allowed by json5
-            Params->StringIndex += 2;
-        }
-        else if( Params->IsJson5 && '/' == currentChar && '/' == nextChar )
-        {
-            inSingleLineComment = true;
-            Params->StringIndex += 1;
-        }
-        else if( Params->IsJson5 && '/' == currentChar && '*' == nextChar )
-        {
-            inMultiLineComment = true;
-            Params->StringIndex += 1;
-        }
-        else
-        {
-            // First non whitespace/comment
-            *pNextChar = currentChar;
-            jlStatus = JL_STATUS_SUCCESS;
-            break;
-        }
-
-        Params->StringIndex += 1;
+        // First non whitespace/comment
+        *pNextChar = Params->JsonString[Params->StringIndex];
+        jlStatus = JL_STATUS_SUCCESS;
+    }
+    else
+    {
+        jlStatus = JL_STATUS_END_OF_DATA;
     }
 
     return jlStatus;
